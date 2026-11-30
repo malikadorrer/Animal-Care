@@ -1,4 +1,4 @@
--- Run after database/schema.sql and database/seed.sql.
+-- Run after database/schema.sql and database/database/seed.sql.
 -- Adds the columns and relations expected by backend/server.js while retaining
 -- the original columns for the database team's current schema.
 BEGIN;
@@ -35,7 +35,7 @@ UPDATE products p
        sku = COALESCE(p.sku, 'AC-' || p.id::text),
        slug = COALESCE(p.slug, 'product-' || p.id::text),
        stock_quantity = COALESCE(p.stock_quantity, p.stock),
-       target_species = CASE WHEN p.pet_type IN ('dog', 'cat') THEN p.pet_type ELSE 'all' END
+       target_species = p.pet_type
   FROM categories c
  WHERE c.name = p.category;
 ALTER TABLE products ALTER COLUMN category_id SET NOT NULL;
