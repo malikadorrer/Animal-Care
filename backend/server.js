@@ -206,10 +206,15 @@ app.get('/api/orders/my', auth, route(async (req, res) => {
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Маршрут не найден.' } }));
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  let status = error.status || 500, code = error.code || 'INTERNAL_ERROR', message = error.message || 'Внутренняя ошибка сервера.';
+  let status = error.status || 500;
+  let code = error.code || 'INTERNAL_ERROR';
+  let message = error.message || 'Внутренняя ошибка сервера.';
   if (error.code === '23505') { status = 409; code = 'ALREADY_EXISTS'; message = 'Запись с такими данными уже существует.'; }
   if (['23503','23514','22P02'].includes(error.code)) { status = 400; code = 'INVALID_DATA'; message = 'Данные не прошли проверку.'; }
-  if (status >= 500) console.error(error);
+  if (status >= 500) {
+    console.error(error);
+    message = 'Внутренняя ошибка сервера.';
+  }
   res.status(status).json({ error: { code, message } });
 });
 
