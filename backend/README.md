@@ -7,9 +7,9 @@ REST API на Node.js, Express и PostgreSQL. Для совместимости 
 1. Установить Node.js 20 или новее и PostgreSQL.
 2. Создать базу animal_care.
 3. Из корня репозитория выполнить по порядку:
-   - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
-   - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
-   - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/api-compat.sql
+   - `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql`
+   - `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/database/seed.sql`
+   - `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/api-compat.sql`
 4. В папке backend скопировать .env.example в .env. Указать параметры PostgreSQL и заменить JWT_SECRET на случайную строку не короче 32 байт. Файл .env игнорируется Git.
 5. Из папки backend выполнить npm install, затем npm run dev.
 6. Проверить GET http://localhost:3000/api/health.
@@ -18,7 +18,7 @@ REST API на Node.js, Express и PostgreSQL. Для совместимости 
 
 Публичные:
 - GET /api/health — состояние API и соединения с базой.
-- GET /api/products — каталог. Параметры: q, category (slug), pet (dog или cat), minPrice, maxPrice, sort (price_asc, price_desc, name), limit, offset.
+- GET /api/products — каталог. Параметры: q, category (slug), pet (dog, cat, bird или all), minPrice, maxPrice, sort (price_asc, price_desc, name), limit, offset.
 - GET /api/products/:id — карточка товара.
 - POST /api/auth/register — регистрация, JSON: full_name, email, password, необязательное phone.
 - POST /api/auth/login — вход, JSON: email, password.
@@ -35,4 +35,4 @@ REST API на Node.js, Express и PostgreSQL. Для совместимости 
 
 Ошибки имеют формат { error: { code, message } }. Сервер проверяет владельца корзины и питомцев, остатки товаров и входные поля. Пароль хранится только как bcrypt-хеш. Оформление заказа записывает заказ и строки, уменьшает остатки и переводит корзину в converted одной PostgreSQL-транзакцией.
 
-Товары читаются из PostgreSQL. Перед подключением интерфейса согласовать с фронтендом формат ответов и хранение JWT.
+Товары читаются из PostgreSQL. Интерфейс использует этот API, JWT хранится в localStorage браузера.
