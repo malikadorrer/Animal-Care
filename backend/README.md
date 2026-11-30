@@ -1,13 +1,16 @@
 # Animal Care API
 
-REST API на Node.js, Express и PostgreSQL. Поля соответствуют схеме из database/schema.sql.
+REST API на Node.js, Express и PostgreSQL. Для совместимости backend с текущей схемой базы добавлена миграция `database/api-compat.sql`; исходные поля схемы сохраняются.
 
 ## Запуск локально
 
 1. Установить Node.js 20 или новее и PostgreSQL.
 2. Создать базу animal_care.
-3. Выполнить database/schema.sql, затем database/seed.sql из корня репозитория.
-4. В папке backend скопировать .env.example в .env. Указать адрес базы и заменить JWT_SECRET на случайную строку не короче 32 байт. Файл .env игнорируется Git.
+3. Из корня репозитория выполнить по порядку:
+   - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
+   - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
+   - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/api-compat.sql
+4. В папке backend скопировать .env.example в .env. Указать параметры PostgreSQL и заменить JWT_SECRET на случайную строку не короче 32 байт. Файл .env игнорируется Git.
 5. Из папки backend выполнить npm install, затем npm run dev.
 6. Проверить GET http://localhost:3000/api/health.
 
@@ -24,7 +27,7 @@ REST API на Node.js, Express и PostgreSQL. Поля соответствую�
 - GET /api/pets — питомцы текущего покупателя.
 - POST /api/pets — name, species (dog/cat), необязательные breed, birth_date, sex, weight_kg, notes.
 - GET /api/cart — активная корзина и сумма.
-- POST /api/cart/items — product_id и необязательное quantity; quantity прибавляется к текущему.
+- POST /api/cart/items — product_id и необязательное quantity; количество прибавляется к текущему.
 - PATCH /api/cart/items/:id — новое quantity для позиции.
 - DELETE /api/cart/items/:id — удалить позицию.
 - POST /api/orders — recipient_name, recipient_phone, shipping_address и необязательное customer_note.
@@ -32,4 +35,4 @@ REST API на Node.js, Express и PostgreSQL. Поля соответствую�
 
 Ошибки имеют формат { error: { code, message } }. Сервер проверяет владельца корзины и питомцев, остатки товаров и входные поля. Пароль хранится только как bcrypt-хеш. Оформление заказа записывает заказ и строки, уменьшает остатки и переводит корзину в converted одной PostgreSQL-транзакцией.
 
-Товары читаются из PostgreSQL; перед подключением интерфейса согласовать с фронтендом формат ответов и хранение JWT.
+Товары читаются из PostgreSQL. Перед подключением интерфейса согласовать с фронтендом формат ответов и хранение JWT.
