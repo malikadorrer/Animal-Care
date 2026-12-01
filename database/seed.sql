@@ -1,21 +1,7 @@
--- Development/demo data for Animal Care. Safe to run more than once.
--- Test admin: admin@animalcare.test / ChangeMe123!
--- Change this password before any shared or production deployment.
+-- Development/demo catalog data for Animal Care. Safe to run more than once.
+-- Users are created through the registration API; no passwords or credentials belong in this file.
 
 BEGIN;
-
-INSERT INTO users (email, password_hash, full_name, role)
-VALUES (
-    'admin@animalcare.test',
-    crypt('ChangeMe123!', gen_salt('bf', 12)),
-    'Тестовый администратор',
-    'admin'
-)
-ON CONFLICT (email) DO UPDATE
-SET password_hash = EXCLUDED.password_hash,
-    full_name = EXCLUDED.full_name,
-    role = EXCLUDED.role,
-    updated_at = now();
 
 INSERT INTO categories (name, slug, description)
 VALUES
