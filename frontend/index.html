@@ -21,7 +21,7 @@
       <div class="header-actions">
         <button id="active-pet-control" class="pet-chip" type="button" data-route="account" hidden><span class="pet-chip-icon">♡</span><span><small>Мой питомец</small><b id="active-pet-name">Мои питомцы</b></span></button>
         <a class="icon-button account-shortcut" href="#account" aria-label="Открыть аккаунт">♙</a>
-        <a class="icon-button cart-shortcut" href="#cart" aria-label="Открыть корзину">🧺<span id="cart-badge" class="count-badge">0</span></a>
+        <a class="icon-button cart-shortcut" href="#cart" aria-label="Открыть корзину"><img src="assets/icon-trolley.png" alt=""><span id="cart-badge" class="count-badge">0</span></a>
       </div>
       <button id="mobile-menu" class="mobile-menu" type="button" aria-label="Открыть меню">☰</button>
     </div>
@@ -37,9 +37,9 @@
         <div class="hero-art"><img src="assets/family-pets-hero.jpg" alt="Кошки и собака рядом с игрушками, мисками и кормом"><div class="hero-note"><span class="hero-note-icon">✦</span><span><b>Забота — в деталях</b><small>Для каждого любимого друга</small></span></div><span class="hero-heart" aria-hidden="true">♥</span></div>
       </div>
       <section class="home-section" aria-labelledby="categories-title"><div class="section-heading"><div><span class="eyebrow">НАЧНИ С ПРОСТОГО</span><h2 id="categories-title">Кому сегодня выбираем?</h2></div><p>Выбери питомца — каталог покажет подходящие товары.</p></div><div class="category-grid">
-        <button class="category-tile category-dog" type="button" data-species="dog"><span class="category-copy"><small>ДЛЯ ПРОГУЛОК И ДОМА</small><b>Собакам</b><span>Товары для хвостатых друзей <i>→</i></span></span><img src="assets/icon-bone.png" alt=""></button>
-        <button class="category-tile category-cat" type="button" data-species="cat"><span class="category-copy"><small>УЮТ И ЗАБОТА</small><b>Кошкам</b><span>Для усатых исследователей <i>→</i></span></span><img src="assets/family-pets-hero.jpg" alt=""></button>
-        <button class="category-tile category-care" type="button" data-category="care"><span class="category-copy"><small>НА КАЖДЫЙ ДЕНЬ</small><b>Питание и уход</b><span>Выбрать товары <i>→</i></span></span><img src="assets/icon-store.png" alt=""></button>
+        <button class="category-tile category-dog" type="button" data-species="dog"><span class="category-copy"><small>ДЛЯ ПРОГУЛОК И ДОМА</small><b>Собакам</b><span>Товары для хвостатых друзей <i>→</i></span></span><img class="category-photo" src="assets/dog-portrait.png" alt="" loading="lazy"></button>
+        <button class="category-tile category-cat" type="button" data-species="cat"><span class="category-copy"><small>УЮТ И ЗАБОТА</small><b>Кошкам</b><span>Для усатых исследователей <i>→</i></span></span><img class="category-photo" src="assets/cat-portrait.png" alt="" loading="lazy"></button>
+        <button class="category-tile category-care" type="button" data-category="care"><span class="category-copy"><small>НА КАЖДЫЙ ДЕНЬ</small><b>Питание и уход</b><span>Выбрать товары <i>→</i></span></span><img class="category-photo" src="assets/feeding-pets.png" alt="" loading="lazy"></button>
         <button class="category-tile category-play" type="button" data-category="toys"><span class="category-copy"><small>ВРЕМЯ ИГРАТЬ</small><b>Игрушки</b><span>Повод для радости <i>→</i></span></span><img src="assets/icon-ball.png" alt=""></button>
       </div></section>
       <section class="home-section" aria-labelledby="featured-title"><div class="section-heading"><div><span class="eyebrow">ИЗ ОБЩЕГО КАТАЛОГА</span><h2 id="featured-title">Товары для питомцев</h2></div><a class="text-link" href="#catalog">Весь каталог <span aria-hidden="true">→</span></a></div><div id="home-products" class="product-grid" aria-live="polite"><p class="loading-state">Загружаем каталог…</p></div></section>
