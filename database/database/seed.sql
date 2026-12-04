@@ -10,7 +10,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'dog',
     14500.00,
     25,
-    'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?w=800'
+    'assets/products/grandorf-adult-dog-3kg.jpg'
 ),
 (
     'Влажный корм Pro Plan для стерилизованных кошек (лосось), 85 г',
@@ -19,7 +19,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'cat',
     650.00,
     120,
-    'https://images.unsplash.com/photo-1623387641168-d9803ddd3f35?w=800'
+    'assets/products/pro-plan-sterilised-cat-salmon-85g.jpeg'
 ),
 (
     'Сухой корм Royal Canin Kitten для котят до 12 месяцев, 2 кг',
@@ -28,7 +28,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'cat',
     11200.00,
     18,
-    'https://images.unsplash.com/photo-1574158622682-e40e69881006?w=800'
+    'assets/products/royal-canin-kitten-2kg.jpg'
 ),
 (
     'Интерактивная игрушка-дразнилка с перьями',
@@ -37,7 +37,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'cat',
     2300.00,
     40,
-    'https://images.unsplash.com/photo-1545249390-6bdfa286032f?w=800'
+    'assets/products/feather-teaser-cat.jpg'
 ),
 (
     'Прочный канат-игрушка для собак, 30 см',
@@ -46,7 +46,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'dog',
     3100.00,
     30,
-    'https://images.unsplash.com/photo-1576201836106-db1758fd1c97?w=800'
+    'assets/products/rope-toy-dog-30cm.jpg'
 ),
 (
     'Шампунь гипоаллергенный с экстрактом алоэ, 300 мл',
@@ -55,7 +55,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'all',
     4200.00,
     15,
-    'https://images.unsplash.com/photo-1583947581924-860bda6a26df?w=800'
+    ''
 ),
 (
     'Керамическая двойная миска на деревянной подставке',
@@ -64,7 +64,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'all',
     7800.00,
     12,
-    'https://images.unsplash.com/photo-1601758124510-52d02ddb7cbd?w=800'
+    ''
 ),
 (
     'Зерновая смесь для волнистых попугаев с витаминами, 500 г',
@@ -73,7 +73,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'bird',
     1900.00,
     35,
-    'https://images.unsplash.com/photo-1552728089-57bdde30beb3?w=800'
+    'assets/products/budgie-food-rio-500g.jpg'
 ),
 (
     'Переноска пластиковая с металлической дверцей (размер M)',
@@ -82,5 +82,5 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'cat',
     16900.00,
     2,
-    'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=800'
+    'assets/products/carrier-metal-door-size-m.jpg'
 );
