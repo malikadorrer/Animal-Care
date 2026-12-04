@@ -58,3 +58,8 @@
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Keep product photos inside the same bounded image slot at every viewport. */
+.product-visual{box-sizing:border-box;overflow:hidden;isolation:isolate}
+.product-visual img{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);max-width:calc(100% - 24px);max-height:calc(100% - 24px);object-fit:contain;object-position:center}
+.product-badge{z-index:1;pointer-events:none}

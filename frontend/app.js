@@ -62,12 +62,25 @@
   }
 
   function imageFor(product) {
-    if (product.image_url) return escapeHtml(product.image_url);
     const text = `${product.name || ''} ${product.category_name || ''} ${product.category_slug || ''}`.toLocaleLowerCase('ru');
+    // Prefer the product's own local seed image, but replace the old generic
+    // placeholders for the two products assigned to Ulzhan.
+    if (/шампун/.test(text) && (!product.image_url || /icon-(?:hamster|bone|store)\.png$/i.test(product.image_url))) {
+      return 'assets/products/hypoallergenic-shampoo.jpg';
+    }
+    if (/мис|миска|bowl/.test(text) && (!product.image_url || /icon-(?:hamster|bone|store)\.png$/i.test(product.image_url))) {
+      return 'assets/products/double-bowls-stand.jpg';
+    }
+    if (product.image_url) return escapeHtml(product.image_url);
     if (/игруш|мяч|игра|toy/.test(text)) return 'assets/icon-ball.png';
     if (/уход|гиги|аптек|care/.test(text)) return 'assets/icon-hamster.png';
     if (/мис|аксессуар/.test(text)) return 'assets/icon-store.png';
     return 'assets/icon-bone.png';
+  }
+
+  function categoryLabel(product) {
+    const labels = { food: 'Корм и лакомства', toys: 'Игрушки', care: 'Уход', accessorie: 'Аксессуары', accessories: 'Аксессуары' };
+    return labels[String(product.category_slug || '').toLocaleLowerCase('ru')] || product.category_name || 'Товары для питомцев';
   }
 
   function productCard(product) {
@@ -75,7 +88,7 @@
     const image = imageFor(product);
     return `<article class="product-card">
       <button class="product-visual" type="button" data-open-product="${escapeHtml(product.id)}" aria-label="Подробнее: ${escapeHtml(product.name)}"><span class="product-badge">${available ? 'В наличии' : 'Нет в наличии'}</span><img src="${image}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png" loading="lazy"></button>
-      <div class="product-info"><div class="product-meta">${escapeHtml(product.category_name || 'Товары для питомцев')}</div><h3 class="product-name">${escapeHtml(product.name)}</h3><p class="product-desc">${escapeHtml(product.description || '')}</p>
+      <div class="product-info"><div class="product-meta">${escapeHtml(categoryLabel(product))}</div><h3 class="product-name">${escapeHtml(product.name)}</h3><p class="product-desc">${escapeHtml(product.description || '')}</p>
       <div class="product-foot"><b class="product-price">${money(product.price)}</b><button class="quick-add" type="button" data-add-product="${escapeHtml(product.id)}" ${available ? '' : 'disabled'}>${available ? 'В корзину' : 'Нет в наличии'}</button></div><p class="stock-note">${available ? `Остаток: ${number(product.stock_quantity)} шт.` : 'Сейчас нет в наличии'}</p></div>
     </article>`;
   }
@@ -100,11 +113,11 @@
     } catch (error) {
       products = [];
       productsLoaded = true;
-      $('#home-products').innerHTML = `<div class="error-state"><h2>Каталог временно недоступен</h2><p>${escapeHtml(error.message)}</p></div>`;
+      $('#home-products').innerHTML = `<div class="error-state" role="alert"><h2>Каталог временно недоступен</h2><p>${escapeHtml(error.message)}</p><button class="button button-primary retry-products" type="button" data-retry-products>Повторить загрузку</button></div>`;
       $('#catalog-products').innerHTML = '';
       $('#catalog-count').textContent = 'Не удалось загрузить каталог';
       $('#catalog-empty').classList.add('hide');
-      $('#catalog-error').textContent = error.message;
+      $('#catalog-error').innerHTML = `<h2>Не удалось загрузить каталог</h2><p>${escapeHtml(error.message)}</p><button class="button button-primary retry-products" type="button" data-retry-products>Повторить загрузку</button>`;
       $('#catalog-error').classList.remove('hide');
     }
   }
@@ -118,7 +131,7 @@
     });
     select.innerHTML = '<option value="">Все категории</option>' + [...categories]
       .sort((left, right) => left[1].localeCompare(right[1], 'ru'))
-      .map(([slug, name]) => `<option value="${escapeHtml(slug)}">${escapeHtml(name)}</option>`).join('');
+      .map(([slug, name]) => `<option value="${escapeHtml(slug)}">${escapeHtml(categoryLabel({ category_slug: slug, category_name: name }))}</option>`).join('');
     if (categories.has(selected)) select.value = selected;
   }
 
@@ -174,7 +187,7 @@
       const product = data.item;
       if (!product) throw new Error('Товар не найден.');
       const inStock = number(product.stock_quantity) > 0;
-      root.innerHTML = `<div class="detail-visual"><img src="${imageFor(product)}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png"></div><div class="detail-info"><span class="eyebrow">${escapeHtml(product.category_name || 'ANIMAL CARE')}</span><h1 id="product-title">${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description || 'Описание товара не указано.')}</p><p class="detail-stock">${inStock ? `В наличии · ${number(product.stock_quantity)} шт.` : 'Товара сейчас нет в наличии'}</p><div class="detail-buy"><b class="product-price">${money(product.price)}</b><button class="button button-primary" type="button" data-add-product="${escapeHtml(product.id)}" ${inStock ? '' : 'disabled'}>${inStock ? 'Добавить в корзину' : 'Нет в наличии'}</button></div></div>`;
+      root.innerHTML = `<div class="detail-visual"><img src="${imageFor(product)}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png"></div><div class="detail-info"><span class="eyebrow">${escapeHtml(categoryLabel(product))}</span><h1 id="product-title">${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description || 'Описание товара не указано.')}</p><p class="detail-stock">${inStock ? `В наличии · ${number(product.stock_quantity)} шт.` : 'Товара сейчас нет в наличии'}</p><div class="detail-buy"><b class="product-price">${money(product.price)}</b><button class="button button-primary" type="button" data-add-product="${escapeHtml(product.id)}" ${inStock ? '' : 'disabled'}>${inStock ? 'Добавить в корзину' : 'Нет в наличии'}</button></div></div>`;
     } catch (error) {
       root.innerHTML = `<div class="error-state"><h2>Не удалось открыть товар</h2><p>${escapeHtml(error.message)}</p></div>`;
     }
@@ -210,6 +223,13 @@
       cart = data.cart || { items: [], total_amount: 0 };
       updateCartBadge();
       renderCart();
+      if (cart.items.length) {
+        const message = $('#checkout-message');
+        if (!message.classList.contains('success')) {
+          message.textContent = '';
+          message.className = 'form-message';
+        }
+      }
     } catch (error) {
       cart = { items: [], total_amount: 0 };
       updateCartBadge();
@@ -239,15 +259,16 @@
     event.preventDefault();
     if (!token) { navigate('account'); toast('Войди, чтобы оформить заказ.'); return; }
     if (!(cart.items || []).length) { toast('Сначала добавь товар в корзину.'); return; }
+    const form = event.currentTarget;
     const button = $('#checkout-submit');
     const message = $('#checkout-message');
     button.disabled = true;
     message.textContent = '';
     try {
-      const data = await api('/orders', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
+      const data = await api('/orders', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))) });
       message.className = 'form-message success';
       message.textContent = `Заказ №${data.order?.id || ''} оформлен и сохранён.`;
-      event.currentTarget.reset();
+      form.reset();
       await refreshCart();
       loadAccount();
     } catch (error) { message.textContent = error.message; toast(error.message, 'error'); }
@@ -406,6 +427,8 @@
       if (openProduct) { navigate(`product/${encodeURIComponent(openProduct.dataset.openProduct)}`); return; }
       const addProduct = event.target.closest('[data-add-product]');
       if (addProduct) { addToCart(addProduct.dataset.addProduct); return; }
+      const retryProducts = event.target.closest('[data-retry-products]');
+      if (retryProducts) { loadProducts(); return; }
       const delta = event.target.closest('[data-cart-delta]');
       if (delta) { changeCartItem(delta.dataset.cartItem, Number(delta.dataset.cartDelta)); return; }
       const remove = event.target.closest('[data-remove-cart]');

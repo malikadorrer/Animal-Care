@@ -19,7 +19,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'cat',
     650.00,
     120,
-    'assets/products/pro-plan-sterilised-cat-salmon-85g.jpeg'
+    'assets/products/pro-plan-sterilised-cat-salmon-85g.jpg'
 ),
 (
     'Сухой корм Royal Canin Kitten для котят до 12 месяцев, 2 кг',
@@ -55,7 +55,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'all',
     4200.00,
     15,
-    ''
+    'assets/products/hypoallergenic-shampoo.jpg'
 ),
 (
     'Керамическая двойная миска на деревянной подставке',
@@ -64,7 +64,7 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     'all',
     7800.00,
     12,
-    ''
+    'assets/products/double-bowls-stand.jpg'
 ),
 (
     'Зерновая смесь для волнистых попугаев с витаминами, 500 г',
@@ -83,4 +83,114 @@ INSERT INTO products (name, description, category, pet_type, price, stock, image
     16900.00,
     2,
     'assets/products/carrier-metal-door-size-m.jpg'
+),
+-- Additional existing items and listed Almaty prices checked on 2026-12-04.
+-- Sources: ZooMart Kazakhfilm and ZooMart TРЦ Москва on Wolt. Store/app prices can vary.
+(
+    'Игрушка для собак Trixie «Гантель», 15 см',
+    'Резиновая игрушка-гантель для игр и жевания.',
+    'toys',
+    'dog',
+    1990.00,
+    0,
+    'assets/products/toy-trixie-dumbbell-15cm.jpg'
+),
+(
+    'Игрушка Denta Fun — верёвка для собак, 15 см',
+    'Верёвочная игрушка для совместной игры с собакой.',
+    'toys',
+    'dog',
+    800.00,
+    14,
+    'assets/products/toy-denta-fun-rope-15cm.jpg'
+),
+(
+    'Мягкая игрушка Triol для щенков «Оленёнок», розовая, 100 × 185 мм',
+    'Мягкая игрушка для щенков.',
+    'toys',
+    'dog',
+    3500.00,
+    12,
+    'assets/products/toy-triol-deer-pink.jpg'
+),
+(
+    'Мягкая игрушка Triol для щенков «Оленёнок», голубая, 100 × 185 мм',
+    'Мягкая игрушка для щенков.',
+    'toys',
+    'dog',
+    3500.00,
+    9,
+    'assets/products/toy-triol-deer-blue.jpg'
+),
+(
+    'Мягкая игрушка Triol для собак «Крошка-лама», 85 мм',
+    'Небольшая мягкая игрушка для собаки.',
+    'toys',
+    'dog',
+    3300.00,
+    6,
+    'assets/products/toy-triol-lama-85mm.jpg'
+),
+(
+    'Игрушка GiGwi для собак «Заяц» с пищалкой',
+    'Мягкая игрушка с пищалкой для собак.',
+    'toys',
+    'dog',
+    5200.00,
+    5,
+    'assets/products/toy-gigwi-rabbit-squeaker.jpg'
+),
+(
+    'Влажный корм Pro Plan Sterilised с говядиной в соусе, 85 г',
+    'Порционный влажный корм для стерилизованных кошек.',
+    'food',
+    'cat',
+    790.00,
+    20,
+    'assets/products/food-proplan-sterilised-beef-85g.jpg'
+),
+(
+    'Влажный корм Royal Canin Kitten в соусе, 85 г',
+    'Порционный влажный корм для котят.',
+    'food',
+    'cat',
+    1050.00,
+    18,
+    'assets/products/food-royal-canin-kitten-pouch-85g.jpg'
+),
+(
+    'Влажный корм Monge для котят с тунцом, курицей и печенью, 80 г',
+    'Порционный влажный корм для котят.',
+    'food',
+    'cat',
+    1650.00,
+    12,
+    'assets/products/food-monge-kitten-tuna-chicken-80g.jpg'
+),
+(
+    'Влажный корм Monge Fresh Cat Sterilised с уткой, 85 г',
+    'Порционный влажный корм для стерилизованных кошек.',
+    'food',
+    'cat',
+    1030.00,
+    15,
+    'assets/products/food-monge-sterilised-duck-85g.jpg'
+),
+(
+    'Влажный корм Royal Canin Sterilised, 85 г',
+    'Порционный влажный корм для стерилизованных кошек.',
+    'food',
+    'cat',
+    990.00,
+    8,
+    'assets/products/food-royal-canin-sterilised-85g.jpg'
+),
+(
+    'Влажный корм Pro Plan Gastrointestinal с курицей, 85 г',
+    'Порционный влажный корм для кошек.',
+    'food',
+    'cat',
+    1100.00,
+    10,
+    'assets/products/food-proplan-gastrointestinal-chicken-85g.jpg'
 );
