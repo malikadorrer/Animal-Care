@@ -134,12 +134,12 @@
     productItems = items;
     $('#products-rows').innerHTML = items.length ? items.map((item) => `
       <tr>
-        <td><div class="admin-product-cell">${item.image_url ? `<img src="${escapeHtml(item.image_url)}" alt="" loading="lazy">` : '<span class="admin-product-placeholder">🐾</span>'}<span><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.sku)}</small></span></div></td>
-        <td>${escapeHtml(item.category_name || '—')}</td>
-        <td>${money(item.price)}</td>
-        <td>${Number(item.stock_quantity) || 0}</td>
-        <td><span class="admin-state ${item.is_active ? 'is-active' : 'is-inactive'}">${item.is_active ? 'Активен' : 'Скрыт'}</span></td>
-        <td><div class="admin-actions"><button class="button button-quiet" type="button" data-product-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-product-toggle="${escapeHtml(item.id)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
+        <td data-label="Товар"><div class="admin-product-cell">${item.image_url ? `<img src="${escapeHtml(item.image_url)}" alt="" loading="lazy">` : '<span class="admin-product-placeholder">🐾</span>'}<span><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.sku)}</small></span></div></td>
+        <td data-label="Категория">${escapeHtml(item.category_name || '—')}</td>
+        <td data-label="Цена">${money(item.price)}</td>
+        <td data-label="Остаток">${Number(item.stock_quantity) || 0}</td>
+        <td data-label="Статус"><span class="admin-state ${item.is_active ? 'is-active' : 'is-inactive'}">${item.is_active ? 'Активен' : 'Скрыт'}</span></td>
+        <td data-label="Действия"><div class="admin-actions"><button class="button button-quiet" type="button" data-product-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-product-toggle="${escapeHtml(item.id)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
       </tr>`).join('') : rowMessage('Товары не найдены', 6, 'Измени фильтры или добавь товар.');
     renderPager('#products-pagination', 'products', result.pagination || { offset: 0, limit: 50, count: items.length });
   }
@@ -148,9 +148,9 @@
     const categories = await loadCategories();
     $('#categories-rows').innerHTML = categories.length ? categories.map((item) => `
       <tr>
-        <td><b>${escapeHtml(item.name)}</b></td><td><code>${escapeHtml(item.slug)}</code></td><td>${Number(item.product_count) || 0}</td>
-        <td><span class="admin-state ${item.is_active ? 'is-active' : 'is-inactive'}">${item.is_active ? 'Активна' : 'Скрыта'}</span></td>
-        <td><div class="admin-actions"><button class="button button-quiet" type="button" data-category-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-category-toggle="${escapeHtml(item.id)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
+        <td data-label="Категория"><b>${escapeHtml(item.name)}</b></td><td data-label="Slug"><code>${escapeHtml(item.slug)}</code></td><td data-label="Товаров">${Number(item.product_count) || 0}</td>
+        <td data-label="Статус"><span class="admin-state ${item.is_active ? 'is-active' : 'is-inactive'}">${item.is_active ? 'Активна' : 'Скрыта'}</span></td>
+        <td data-label="Действия"><div class="admin-actions"><button class="button button-quiet" type="button" data-category-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-category-toggle="${escapeHtml(item.id)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
       </tr>`).join('') : rowMessage('Категорий пока нет', 5, 'Создай первую категорию каталога.');
   }
 
@@ -163,11 +163,11 @@
       const options = [item.status, ...next].map((value) => `<option value="${escapeHtml(value)}" ${value === item.status ? 'selected' : ''}>${escapeHtml(statuses[value] || value)}</option>`).join('');
       const orderItems = Array.isArray(item.items) ? item.items : [];
       return `<tr>
-        <td><b>#${escapeHtml(item.id)}</b><details class="admin-order-more"><summary>Состав и доставка</summary><div><b>${escapeHtml(item.recipient_name || item.customer_full_name || item.email)}</b><span>${escapeHtml(item.recipient_phone || item.customer_phone || 'Телефон не указан')}</span><span>${escapeHtml(item.shipping_address || 'Адрес не указан')}</span>${item.customer_note ? `<span>Комментарий: ${escapeHtml(item.customer_note)}</span>` : ''}<ul>${orderItems.map((line) => `<li>${escapeHtml(line.product_name)} · ${Number(line.quantity) || 0} × ${money(line.unit_price)}</li>`).join('')}</ul></div></details></td>
-        <td><b>${escapeHtml(item.customer_full_name || item.recipient_name || 'Покупатель')}</b><small>${escapeHtml(item.email || '')}</small></td>
-        <td>${date(item.created_at)}</td><td>${money(item.total_amount)}</td>
-        <td><span class="admin-state is-neutral">${escapeHtml(statuses[item.status] || item.status)}</span></td>
-        <td><label class="sr-only" for="order-status-${escapeHtml(item.id)}">Статус заказа ${escapeHtml(item.id)}</label><select id="order-status-${escapeHtml(item.id)}" data-order-status="${escapeHtml(item.id)}" ${next.length ? '' : 'disabled'}>${options}</select></td>
+        <td data-label="Заказ"><b>#${escapeHtml(item.id)}</b><details class="admin-order-more"><summary>Состав и доставка</summary><div><b>${escapeHtml(item.recipient_name || item.customer_full_name || item.email)}</b><span>${escapeHtml(item.recipient_phone || item.customer_phone || 'Телефон не указан')}</span><span>${escapeHtml(item.shipping_address || 'Адрес не указан')}</span>${item.customer_note ? `<span>Комментарий: ${escapeHtml(item.customer_note)}</span>` : ''}<ul>${orderItems.map((line) => `<li>${escapeHtml(line.product_name)} · ${Number(line.quantity) || 0} × ${money(line.unit_price)}</li>`).join('')}</ul></div></details></td>
+        <td data-label="Покупатель"><b>${escapeHtml(item.customer_full_name || item.recipient_name || 'Покупатель')}</b><small>${escapeHtml(item.email || '')}</small></td>
+        <td data-label="Дата">${date(item.created_at)}</td><td data-label="Сумма">${money(item.total_amount)}</td>
+        <td data-label="Статус"><span class="admin-state is-neutral">${escapeHtml(statuses[item.status] || item.status)}</span></td>
+        <td data-label="Изменить статус"><label class="sr-only" for="order-status-${escapeHtml(item.id)}">Статус заказа ${escapeHtml(item.id)}</label><select id="order-status-${escapeHtml(item.id)}" data-order-status="${escapeHtml(item.id)}" ${next.length ? '' : 'disabled'}>${options}</select></td>
       </tr>`;
     }).join('') : rowMessage('Заказов не найдено', 6);
     renderPager('#orders-pagination', 'orders', result.pagination || { offset: 0, limit: 25, count: items.length });
@@ -179,10 +179,10 @@
     const items = result.items || [];
     $('#users-rows').innerHTML = items.length ? items.map((item) => `
       <tr>
-        <td><b>${escapeHtml(item.full_name || '—')}</b></td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.phone || '—')}</td>
-        <td><span class="admin-state ${item.role === 'admin' ? 'is-admin' : 'is-neutral'}">${escapeHtml(roles[item.role] || item.role)}</span></td>
-        <td>${date(item.created_at)}</td>
-        <td><label class="sr-only" for="user-role-${escapeHtml(item.id)}">Роль пользователя ${escapeHtml(item.email)}</label><select id="user-role-${escapeHtml(item.id)}" data-user-role="${escapeHtml(item.id)}" ${String(item.id) === String(user.id) ? 'disabled title="Нельзя изменить собственную роль"' : ''}><option value="customer" ${item.role === 'customer' ? 'selected' : ''}>Покупатель</option><option value="admin" ${item.role === 'admin' ? 'selected' : ''}>Администратор</option></select></td>
+        <td data-label="Имя"><b>${escapeHtml(item.full_name || '—')}</b></td><td data-label="Email">${escapeHtml(item.email)}</td><td data-label="Телефон">${escapeHtml(item.phone || '—')}</td>
+        <td data-label="Роль"><span class="admin-state ${item.role === 'admin' ? 'is-admin' : 'is-neutral'}">${escapeHtml(roles[item.role] || item.role)}</span></td>
+        <td data-label="Создан">${date(item.created_at)}</td>
+        <td data-label="Изменить роль"><label class="sr-only" for="user-role-${escapeHtml(item.id)}">Роль пользователя ${escapeHtml(item.email)}</label><select id="user-role-${escapeHtml(item.id)}" data-user-role="${escapeHtml(item.id)}" ${String(item.id) === String(user.id) ? 'disabled title="Нельзя изменить собственную роль"' : ''}><option value="customer" ${item.role === 'customer' ? 'selected' : ''}>Покупатель</option><option value="admin" ${item.role === 'admin' ? 'selected' : ''}>Администратор</option></select></td>
       </tr>`).join('') : rowMessage('Пользователи не найдены', 6);
     renderPager('#users-pagination', 'users', result.pagination || { offset: 0, limit: 25, count: items.length });
   }
