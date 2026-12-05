@@ -247,7 +247,7 @@
       const data = await api('/orders', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
       message.className = 'form-message success';
       message.textContent = `Заказ №${data.order?.id || ''} оформлен и сохранён.`;
-      event.currentTarget.reset();
+      $('#checkout-form').reset();
       await refreshCart();
       loadAccount();
     } catch (error) { message.textContent = error.message; toast(error.message, 'error'); }
