@@ -61,6 +61,7 @@
 
 .account-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:560px){.account-toolbar{align-items:flex-start;flex-direction:column}.account-actions{width:100%;justify-content:flex-start}}
+.brand-mark{box-sizing:border-box;object-fit:contain;padding:7px}
 
 /* Keep product photos inside the same bounded image slot at every viewport. */
 .product-visual{box-sizing:border-box;overflow:hidden;isolation:isolate}
