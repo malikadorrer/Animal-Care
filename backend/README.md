@@ -1,52 +1,37 @@
-# Animal Care API
+# Animal Care Backend
 
-REST API магазина на Node.js, Express и PostgreSQL. Каталог читает товары и категории из общей схемы базы данных.
+REST API на Node.js 20+, Express и PostgreSQL. Каноническая схема — `database/schema.sql`; тестовый каталог — `database/seed.sql`. Запускайте эти два файла из корня репозитория именно в таком порядке на пустой базе.
 
-## Запуск локально
+## Установка и запуск
 
-Сначала объедините PR базы данных (#1), чтобы в общей ветке были актуальные `database/schema.sql` и `database/seed.sql`. Старый `backend/database/schema.sql` и `database/api-compat.sql` не запускайте: они несовместимы с новой схемой.
+1. Установите Node.js 20+ и PostgreSQL, создайте базу `animal_care`.
+2. Из корня примените `database/schema.sql`, затем `database/seed.sql`.
+3. В папке `backend/` скопируйте `.env.example` в `.env`, задайте рабочий `DATABASE_URL` и новый `JWT_SECRET` минимум 32 байта.
+4. Выполните `npm ci` и `npm run dev`.
+5. Проверьте `GET http://localhost:3000/api/health`.
 
-Из корня репозитория создайте/заполните базу:
+`FRONTEND_ORIGIN` должен перечислять origin фронтенда через запятую. В примере указаны локальные адреса для разработки; в окружении развёртывания укажите только домен сайта. Не добавляйте `.env` или секреты в Git.
 
-```sh
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
-```
+## Маршруты
 
-Затем в каталоге `backend` скопируйте `.env.example` в `.env`, задайте параметры PostgreSQL и случайный `JWT_SECRET` длиной не менее 32 байт. Секрет не добавляйте в Git. Запустите:
+Публичные: `GET /api/health`, `GET /api/categories`, `GET /api/products`, `GET /api/products/:id`, `POST /api/auth/register`, `POST /api/auth/login`.
 
-```sh
-npm install
-npm run dev
-```
+Для вошедшего пользователя с Bearer-токеном: `GET/POST /api/pets`, `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/:id`, `POST /api/orders`, `GET /api/orders/my`.
 
-Проверка соединения: `GET http://localhost:3000/api/health`.
+Для администратора: `GET/POST/PATCH /api/admin/products`, `GET/POST/PATCH /api/admin/categories`, `GET /api/admin/orders`, `PATCH /api/admin/orders/:id/status`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/role`. Каждая админ-операция сверяет роль с PostgreSQL. Панель в браузере сама по себе не является границей безопасности.
 
-## API каталога
+## Контракт каталога
 
-Все категории и товары возвращаются из PostgreSQL. Поля товара: `id`, `category_id`, `category_name`, `category_slug`, `sku`, `slug`, `name`, `description`, `price`, `stock_quantity`, `target_species`, `min_age_months`, `max_age_months`, `image_url`.
+- `GET /api/categories` отдаёт только активные категории с `id`, `name`, `slug`, `description`, `product_count` (число активных товаров).
+- `GET /api/products` принимает `q`, `category` (slug), `pet` (`dog`/`cat`), `minPrice`, `maxPrice`, `sort`, `limit`, `offset`.
+- Поля товара: `id`, `category_id`, `category_name`, `category_slug`, `sku`, `slug`, `name`, `description`, `price`, `stock_quantity`, `target_species`, `min_age_months`, `max_age_months`, `image_url`.
+- Цена должна быть больше нуля; остаток — целым числом от нуля; вид товара — `dog`, `cat` или `all`; возраст хранится в месяцах.
+- Админские формы категорий используют `name`, `slug`, `description`, `is_active`; товары скрываются через `is_active`, записи физически не удаляются.
 
-- `GET /api/categories` — активные категории с `id`, `name`, `slug`, `description`, `product_count`.
-- `GET /api/products?q=&category=&pet=&minPrice=&maxPrice=&sort=&limit=&offset=` — поиск и фильтры; категория задаётся slug, питомец — `dog` или `cat`; сортировка: `price_asc`, `price_desc`, `name`.
-- `GET /api/products/:id` — подробности активного товара.
+## Заказы и ошибки
 
-## Остальные маршруты
+Статусы из схемы: `pending`, `confirmed`, `shipped`, `delivered`, `cancelled`. Разрешены переходы `pending → confirmed|cancelled`, `confirmed → shipped|cancelled`, `shipped → delivered`. `delivered` и `cancelled` — конечные статусы. Отмена до отправки должна вернуть резерв товара на склад в той же транзакции.
 
-Публичные:
+Оформление заказа проверяет владельца корзины, активность товаров и категорий, остатки и сохраняет цены в строках заказа. Ошибки API возвращаются в формате `{ "error": { "code": "...", "message": "..." } }`; неожиданные ошибки не раскрывают SQL или секреты.
 
-- `POST /api/auth/register` — `full_name`, `email`, `password`, необязательное `phone`.
-- `POST /api/auth/login` — `email`, `password`.
-
-Личные маршруты требуют `Authorization: Bearer <token>`:
-
-- `GET/POST /api/pets` — профиль питомца (species: dog/cat; поля birth_date, sex, weight_kg и др.).
-- `GET /api/cart`, `POST /api/cart/items` — просмотр/добавление позиции (`product_id`, необязательное `quantity`).
-- `PATCH /api/cart/items/:id` — задать новое количество; `DELETE /api/cart/items/:id` — удалить позицию.
-- `POST /api/orders` — `recipient_name`, `recipient_phone`, `shipping_address`, необязательное `customer_note`.
-- `GET /api/orders/my` — заказы текущего покупателя.
-
-При добавлении в корзину, изменении количества и оформлении сервер проверяет остаток и владельца. Оформление создаёт заказ и snapshot-строки, списывает остаток и переводит корзину в `converted` в одной транзакции PostgreSQL. Ошибки возвращаются как `{ "error": { "code": "...", "message": "..." } }`; пароль хранится только как bcrypt-хеш.
-
-## Статус проверки
-
-Синтаксис backend проверяется командой `node --check server.js`. Полный сценарий с PostgreSQL нужно выполнить после объединения PR базы данных и настройки локального `.env`: вход, добавление товара, изменение количества, оформление заказа, пустая корзина, неверный товар и недостаточный остаток.
+Пароли хранятся как bcrypt-хеши. JWT действует ограниченное время, но роль администратора каждый раз проверяется по базе. Не устанавливайте `FRONTEND_ORIGIN` в `*` для рабочего окружения.

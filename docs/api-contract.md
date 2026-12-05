@@ -1,33 +1,40 @@
-# API-контракт — фактический backend
+# API-контракт Animal Care
 
-Ниже зафиксировано поведение `backend/server.js` из ветки `backend`. Все пути ниже имеют префикс `/api`.
+Источник истины для контракта — `backend/server.js` и каноническая схема `database/schema.sql`. Все перечисленные пути имеют префикс `/api`.
 
-## Маршруты
+## Каталог и публичные маршруты
 
-| Метод | Путь | Вход | Ответ |
-|---|---|---|---|
-| GET | `/health` | — | `{ status }` |
-| GET | `/products` | query: `q`, `category` (slug), `pet` (`dog/cat`), `minPrice`, `maxPrice`, `sort`, `limit`, `offset` | `{ items, pagination }` |
-| GET | `/products/:id` | ID товара | `{ item }` |
-| POST | `/auth/register` | `full_name`, `email`, `password`, optional `phone` | `{ user, token }` |
-| POST | `/auth/login` | `email`, `password` | `{ user, token }` |
-| GET | `/pets` | Bearer token | `{ items }` |
-| POST | `/pets` | `name`, `species`, optional `breed`, `birth_date`, `sex`, `weight_kg`, `notes` | `{ item }` |
-| GET | `/cart` | Bearer token | `{ cart: { id, items, total_amount } }` |
-| POST | `/cart/items` | `product_id`, optional `quantity` | `{ cart }` |
-| PATCH | `/cart/items/:id` | `quantity` | `{ cart }` |
-| DELETE | `/cart/items/:id` | ID позиции | `{ cart }` |
-| POST | `/orders` | `recipient_name`, `recipient_phone`, `shipping_address`, optional `customer_note` | `{ order }` (включает `items`) |
-| GET | `/orders/my` | Bearer token | `{ items }` — заказы с позициями |
+| Метод и путь | Параметры / доступ | Ответ |
+|---|---|---|
+| `GET /health` | публичный | `{ status: "ok" }`, если PostgreSQL доступен |
+| `GET /categories` | публичный | `{ items: [{ id, name, slug, description, product_count }] }`; только активные категории, счётчик активных товаров |
+| `GET /products` | `q`, `category` (slug), `pet` (`dog`/`cat`), `minPrice`, `maxPrice`, `sort`, `limit`, `offset` | `{ items, pagination }`; счётчик — общее число результатов после фильтров, только активные товары активных категорий |
+| `GET /products/:id` | ID товара | `{ item }` или `404` |
+| `POST /auth/register` | `full_name`, `email`, `password`, optional `phone` | `{ user, token }` |
+| `POST /auth/login` | `email`, `password` | `{ user, token }` |
 
-## Правила реализации
+Поля каталога: `id`, `category_id`, `category_name`, `category_slug`, `sku`, `slug`, `name`, `description`, `price`, `stock_quantity`, `target_species`, `min_age_months`, `max_age_months`, `image_url`. Все товары в seed имеют пути к локальным файлам внутри `frontend/assets/`.
 
-- Закрытые маршруты используют `Authorization: Bearer <token>`. Сервер берёт владельца корзины, питомцев и заказов из токена.
-- Ошибки имеют вид `{ error: { code, message } }`. Важные коды: `VALIDATION_ERROR`, `INVALID_CREDENTIALS`, `PRODUCT_NOT_FOUND`, `CART_EMPTY`, `INSUFFICIENT_STOCK`, `CART_ITEM_NOT_FOUND`.
-- При добавлении товара `quantity` прибавляется к уже находящемуся в корзине количеству; PATCH задаёт новое итоговое количество.
-- Оформление заказа проходит транзакцией: создаёт заказ и позиции, проверяет/уменьшает остатки и переводит корзину в `converted`.
-- Поля и статусы должны совпадать со схемой PostgreSQL: у пользователей сервер возвращает `full_name`, `email`, `phone`, `role`; у корзины есть статус; товар содержит `stock_quantity`, `target_species`, `is_active`; ошибки стандартизированы вложенным `error`.
+## Маршруты с Bearer-токеном пользователя
 
-## Отличия от прежнего черновика
+- `GET/POST /pets`; создание принимает `name`, `species` (`dog`/`cat`), optional `breed`, `birth_date`, `sex`, `weight_kg`, `notes`.
+- `GET /cart`, `POST /cart/items` (`product_id`, optional `quantity`), `PATCH /cart/items/:id` (`quantity`), `DELETE /cart/items/:id`.
+- `POST /orders` (`recipient_name`, `recipient_phone`, `shipping_address`, optional `customer_note`); цена берётся с сервера, остаток списывается транзакционно.
+- `GET /orders/my` — заказы и снимки строк заказа для текущего пользователя.
 
-Используйте `q/category/pet/minPrice/maxPrice`, а не `search/category_id/species/min_price/max_price`; корзина отдаёт `total_amount`, а не `total`; ошибка вложена в `error`; фильтры и поля пользователя соответствуют текущему backend.
+## Администраторские маршруты
+
+Каждый требует Bearer-токен и актуальную роль `admin` из PostgreSQL.
+
+- `GET/POST/PATCH /admin/products` — поля товара из канонической схемы: `category_id`, `sku`, `slug`, `name`, `description`, `price`, `stock_quantity`, `target_species`, `min_age_months`, `max_age_months`, `image_url`, `is_active`.
+- `GET/POST/PATCH /admin/categories` — `name`, `slug`, `description`, `is_active`.
+- `GET /admin/orders`, `PATCH /admin/orders/:id/status`.
+- `GET /admin/users`, `PATCH /admin/users/:id/role` (`admin`/`customer`); пароль никогда не возвращается.
+
+Статусы заказа: `pending`, `confirmed`, `shipped`, `delivered`, `cancelled`. Переходы: `pending → confirmed|cancelled`, `confirmed → shipped|cancelled`, `shipped → delivered`; `delivered` и `cancelled` конечные.
+
+Ошибки имеют форму `{ "error": { "code": "...", "message": "..." } }`. Ошибки валидации и отсутствующих записей не должны раскрывать внутренние детали PostgreSQL.
+
+## База и запуск
+
+На новой пустой БД выполняйте `database/schema.sql`, затем `database/seed.sql`. Не запускайте файлы из устаревшей папки `database/database/`; они оставлены как комментарии-указатели. Подробности запуска — в `README.md` и `backend/README.md`.

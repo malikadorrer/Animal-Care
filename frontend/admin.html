@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FDF8F4">
+  <meta name="description" content="Панель управления Animal Care">
+  <title>Управление — Animal Care</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <script defer src="admin.js"></script>
+</head>
+<body class="admin-page">
+  <div class="announcement"><span class="status-dot"></span> Панель управления Animal Care</div>
+  <header class="site-header admin-header">
+    <div class="page-width admin-topbar">
+      <a class="brand" href="index.html#home" aria-label="Animal Care — перейти в магазин">
+        <span class="brand-mark" aria-hidden="true">🐾</span><span>animal <b>care</b></span>
+      </a>
+      <div class="admin-top-actions">
+        <span id="admin-user" class="admin-user">Локальный интерфейс</span>
+        <a class="button button-quiet" href="index.html#home">Открыть магазин</a>
+        <button id="admin-signout" class="button button-outline" type="button" hidden>Выйти</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-width admin-main">
+    <section id="admin-gate" class="admin-gate" aria-live="polite">
+      <span class="eyebrow">ДОСТУП К УПРАВЛЕНИЮ</span>
+      <h1>Панель администратора</h1>
+      <p id="admin-gate-message">Проверяем локальную сессию…</p>
+      <a id="admin-gate-link" class="button button-primary" href="index.html#account">Перейти ко входу</a>
+      <p class="admin-security-note">Проверка роли в браузере нужна только для показа интерфейса. Доступ к данным обязан проверять сервер для каждого admin API-запроса.</p>
+    </section>
+
+    <section id="admin-workspace" class="admin-workspace" hidden>
+      <div class="admin-heading">
+        <div><span class="eyebrow">УПРАВЛЕНИЕ МАГАЗИНОМ</span><h1>Панель администратора</h1><p>Каталог, заказы и доступ покупателей в одном месте.</p></div>
+        <span id="admin-api-status" class="admin-api-status" role="status"><i aria-hidden="true"></i> Проверяем API…</span>
+      </div>
+
+      <div class="admin-layout">
+        <nav class="admin-nav" aria-label="Разделы админки">
+          <button class="is-active" type="button" data-admin-section="overview"><span aria-hidden="true">⌂</span>Обзор</button>
+          <button type="button" data-admin-section="products"><span aria-hidden="true">▦</span>Товары</button>
+          <button type="button" data-admin-section="categories"><span aria-hidden="true">◇</span>Категории</button>
+          <button type="button" data-admin-section="orders"><span aria-hidden="true">▤</span>Заказы</button>
+          <button type="button" data-admin-section="users"><span aria-hidden="true">♙</span>Пользователи</button>
+        </nav>
+
+        <div class="admin-content">
+          <section class="admin-view is-active" data-admin-view="overview" aria-labelledby="overview-title">
+            <div class="admin-view-heading"><div><span class="eyebrow">СЕГОДНЯ</span><h2 id="overview-title">Обзор магазина</h2></div></div>
+            <div class="admin-stat-grid">
+              <article class="admin-stat"><span>Активные товары</span><b id="stat-products">—</b><small>Данные из каталога</small></article>
+              <article class="admin-stat"><span>Категории</span><b id="stat-categories">—</b><small>Доступны в каталоге</small></article>
+              <article class="admin-stat"><span>Новые заказы</span><b id="stat-orders">—</b><small>Ожидают подтверждения</small></article>
+              <article class="admin-stat"><span>Покупатели</span><b id="stat-users">—</b><small>Аккаунты покупателей</small></article>
+            </div>
+            <div class="admin-notice"><b>Данные магазина загружаются из PostgreSQL.</b><p>Изменения товаров, категорий, заказов и ролей сохраняются через защищённый API.</p></div>
+          </section>
+
+          <section class="admin-view" data-admin-view="products" aria-labelledby="products-title" hidden>
+            <div class="admin-view-heading"><div><span class="eyebrow">КАТАЛОГ</span><h2 id="products-title">Товары</h2></div><button id="product-create" class="button button-primary" type="button">＋ Добавить товар</button></div>
+            <div class="admin-toolbar"><label class="field-label">Поиск по товарам<input id="products-search" type="search" placeholder="Название или артикул"></label><label class="field-label">Категория<select id="products-category"><option value="">Все категории</option></select></label><label class="field-label">Видимость<select id="products-active"><option value="">Все товары</option><option value="true">Активные</option><option value="false">Скрытые</option></select></label></div>
+            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Товар</th><th>Категория</th><th>Цена</th><th>Остаток</th><th>Статус</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody id="products-rows"></tbody></table></div>
+            <div id="products-pagination" class="admin-pagination"></div>
+          </section>
+
+          <section class="admin-view" data-admin-view="categories" aria-labelledby="categories-title" hidden>
+            <div class="admin-view-heading"><div><span class="eyebrow">СТРУКТУРА КАТАЛОГА</span><h2 id="categories-title">Категории</h2></div><button id="category-create" class="button button-primary" type="button">＋ Добавить категорию</button></div>
+            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Название</th><th>Slug</th><th>Товаров</th><th>Статус</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody id="categories-rows"></tbody></table></div>
+          </section>
+
+          <section class="admin-view" data-admin-view="orders" aria-labelledby="orders-title" hidden>
+            <div class="admin-view-heading"><div><span class="eyebrow">ЗАКАЗЫ ПОКУПАТЕЛЕЙ</span><h2 id="orders-title">Заказы</h2></div><label class="field-label">Статус<select id="orders-status"><option value="">Все статусы</option><option value="pending">Новые</option><option value="confirmed">Подтверждённые</option><option value="shipped">Отправленные</option><option value="delivered">Доставленные</option><option value="cancelled">Отменённые</option></select></label></div>
+            <div class="admin-toolbar"><label class="field-label">Поиск по заказам<input id="orders-search" type="search" placeholder="Номер, имя, телефон или email"></label></div>
+            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Заказ</th><th>Покупатель</th><th>Дата</th><th>Сумма</th><th>Статус</th><th><span class="sr-only">Изменить статус</span></th></tr></thead><tbody id="orders-rows"></tbody></table></div>
+            <div id="orders-pagination" class="admin-pagination"></div>
+          </section>
+
+          <section class="admin-view" data-admin-view="users" aria-labelledby="users-title" hidden>
+            <div class="admin-view-heading"><div><span class="eyebrow">АККАУНТЫ</span><h2 id="users-title">Пользователи</h2></div><label class="field-label">Роль<select id="users-role"><option value="">Все роли</option><option value="customer">Покупатели</option><option value="admin">Администраторы</option></select></label></div>
+            <div class="admin-toolbar"><label class="field-label">Поиск по пользователям<input id="users-search" type="search" placeholder="Имя, email или телефон"></label></div>
+            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Имя</th><th>Email</th><th>Телефон</th><th>Роль</th><th>Создан</th><th><span class="sr-only">Изменить роль</span></th></tr></thead><tbody id="users-rows"></tbody></table></div>
+            <div id="users-pagination" class="admin-pagination"></div>
+          </section>
+        </div>
+      </div>
+      <p class="admin-footer-note">Панель — отдельная страница магазина. Наличие этой страницы само по себе не даёт права доступа к данным.</p>
+    </section>
+  </main>
+  <dialog id="admin-dialog" class="admin-dialog" aria-labelledby="admin-dialog-title"><form id="admin-form" method="dialog"></form></dialog>
+  <div id="admin-toast" class="admin-toast" role="status" aria-live="polite"></div>
+</body>
+</html>

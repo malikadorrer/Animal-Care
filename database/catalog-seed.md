@@ -1,6 +1,6 @@
 # Seed catalog handoff
 
-`database/seed.sql` is compatible with `database/schema.sql` and creates exactly 10 products in four categories. Image paths are relative to `frontend/` and point to local files added in PR #6.
+`database/seed.sql` is compatible with `database/schema.sql` and creates exactly 10 products in four categories. It is for development only; rerunning it restores the seeded product values and stock quantities. Image paths are relative to `frontend/` and point to local files checked into the repository.
 
 | SKU | Product | Category | Pet / age, months | Price, ₸ | Stock | Image file |
 | --- | --- | --- | --- | ---: | ---: | --- |
@@ -17,4 +17,4 @@
 
 Age bounds are inclusive: `min_age_months` is the lower bound, `max_age_months` is the upper bound, and `NULL` means no upper limit. Universal products use `target_species = 'all'`. The Trixie toy has zero stock so the storefront can verify the unavailable state.
 
-Run `database/schema.sql`, then `database/seed.sql`. Do not run the legacy `database/api-compat.sql` against this normalized schema.
+Run `database/schema.sql`, then `database/seed.sql`. All listed image paths are relative to `frontend/` and are checked into `frontend/assets/products/`.

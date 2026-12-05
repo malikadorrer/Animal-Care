@@ -148,6 +148,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS cart_one_active_per_user_idx ON cart(user_id) 
 CREATE INDEX IF NOT EXISTS cart_items_product_id_idx ON cart_items(product_id);
 CREATE INDEX IF NOT EXISTS orders_user_created_at_idx ON orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_status_created_at_idx ON orders(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS order_items_order_id_idx ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS order_items_product_id_idx ON order_items(product_id);
 CREATE INDEX IF NOT EXISTS favorites_product_id_idx ON favorites(product_id);
 CREATE INDEX IF NOT EXISTS reviews_product_published_idx ON reviews(product_id, is_published);

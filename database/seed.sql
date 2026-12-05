@@ -1,4 +1,5 @@
--- Demo catalog for Animal Care. Safe to run repeatedly after schema.sql.
+-- Demo catalog for Animal Care. Safe to run repeatedly after schema.sql in a development database.
+-- Re-running restores the seeded product prices, descriptions, and stock quantities.
 -- Customer accounts are created through the registration API; never seed passwords.
 
 BEGIN;

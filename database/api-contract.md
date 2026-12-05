@@ -1,12 +1,9 @@
 # Animal Care database and API contract
 
-This is the field contract for the `database` branch and the current
+This is the field contract for the current `main` schema and
 `backend/server.js`. Apply `database/schema.sql` first, then
-`database/seed.sql`. The backend's older `database/schema.sql` and
-`database/api-compat.sql` are legacy files; do not run them alongside this
-schema. The compatibility script creates a second `categories` table and
-expects obsolete columns such as `users.name`, `products.category`, and
-`orders.customer_name`.
+`database/seed.sql`. The nested `database/database/` files are deprecated
+notes; use only the SQL files directly under `database/`.
 
 ## Shared field names
 
