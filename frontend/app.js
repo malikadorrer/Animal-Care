@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const API = localStorage.getItem('animalCareApi') || 'http://localhost:3000/api';
+  const localApi = ['5500', '5501'].includes(location.port)
+    ? `${location.protocol}//${location.hostname}:3000/api`
+    : '/api';
+  const API = localStorage.getItem('animalCareApi') || localApi;
   const KEYS = { token: 'animalCareToken', user: 'animalCareUser', pet: 'animalCareActivePet' };
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];

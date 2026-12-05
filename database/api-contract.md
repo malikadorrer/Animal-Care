@@ -1,9 +1,8 @@
 # Animal Care database and API contract
 
-This is the field contract for the current `main` schema and
-`backend/server.js`. Apply `database/schema.sql` first, then
-`database/seed.sql`. The nested `database/database/` files are deprecated
-notes; use only the SQL files directly under `database/`.
+This is the field contract for the current schema and `backend/server.js`.
+Use `database/schema.sql` and `database/seed.sql` from the repository's
+top-level `database/` directory.
 
 ## Shared field names
 

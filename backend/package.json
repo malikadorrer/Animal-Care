@@ -4,7 +4,11 @@
   "private": true,
   "description": "REST API for the Animal Care pet shop",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "dev": "node --watch server.js" },
+  "scripts": {
+    "start": "node scripts/bootstrap-db.js && node server.js",
+    "dev": "node --watch server.js",
+    "build": "node scripts/build.js"
+  },
   "engines": { "node": ">=20" },
   "dependencies": {
     "bcryptjs": "^3.0.2",

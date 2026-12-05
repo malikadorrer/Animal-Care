@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const { randomUUID } = require('crypto');
+const path = require('path');
 
 if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL in backend/.env.');
 const app = express();
@@ -539,6 +540,10 @@ app.patch('/api/admin/users/:id/role', auth, requireAdmin, route(async (req, res
     throw error;
   } finally { client.release(); }
 }));
+
+if (process.env.SERVE_FRONTEND === 'true') {
+  app.use(express.static(path.resolve(__dirname, '../frontend'), { extensions: ['html'] }));
+}
 
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Маршрут не найден.' } }));
 app.use((error, req, res, next) => {

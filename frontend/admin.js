@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const API = localStorage.getItem('animalCareApi') || 'http://localhost:3000/api';
+  const localApi = ['5500', '5501'].includes(location.port)
+    ? `${location.protocol}//${location.hostname}:3000/api`
+    : '/api';
+  const API = localStorage.getItem('animalCareApi') || localApi;
   const $ = (selector, root = document) => root.querySelector(selector);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value) || 0)} ₸`;

@@ -1,16 +1,16 @@
 # Animal Care Backend
 
-REST API на Node.js 20+, Express и PostgreSQL. Каноническая схема — `database/schema.sql`; тестовый каталог — `database/seed.sql`. Запускайте эти два файла из корня репозитория именно в таком порядке на пустой базе.
+REST API на Node.js 20+, Express и PostgreSQL. Каноническая схема — `database/schema.sql`; начальный каталог — `database/seed.sql`.
 
 ## Установка и запуск
 
-1. Установите Node.js 20+ и PostgreSQL, создайте базу `animal_care`.
-2. Из корня примените `database/schema.sql`, затем `database/seed.sql`.
-3. В папке `backend/` скопируйте `.env.example` в `.env`, задайте рабочий `DATABASE_URL` и новый `JWT_SECRET` минимум 32 байта.
-4. Выполните `npm ci` и `npm run dev`.
-5. Проверьте `GET http://localhost:3000/api/health`.
+1. Установите Node.js 20+ и PostgreSQL, создайте пустую базу `animal_care`.
+2. Скопируйте `backend/.env.example` в `backend/.env`, задайте `DATABASE_URL` и случайный `JWT_SECRET` минимум 32 байта. Для пустой локальной базы оставьте `DB_AUTO_SETUP=true`.
+3. Из корня проекта выполните `npm --prefix backend ci && npm run build && npm --prefix backend start`.
+4. При первом старте backend применит схему и заполнит пустой каталог; последующие запуски не сбрасывают остатки и цены.
+5. Проверьте `GET http://localhost:3000/api/health`; если `SERVE_FRONTEND=true`, сайт доступен на `http://localhost:3000/`.
 
-`FRONTEND_ORIGIN` должен перечислять origin фронтенда через запятую. В примере указаны локальные адреса для разработки; в окружении развёртывания укажите только домен сайта. Не добавляйте `.env` или секреты в Git.
+`FRONTEND_ORIGIN` нужен для отдельного локального фронтенда и должен содержать точные origin через запятую. При совместной раздаче фронтенда и API он не требуется. Не добавляйте `.env` или секреты в Git.
 
 ## Маршруты
 

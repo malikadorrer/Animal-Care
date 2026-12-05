@@ -1,52 +1,28 @@
-# Animal Care: проверка перед защитой
+# Animal Care: release verification
 
-Чек-лист относится к текущему объединённому коду. Отметка «не проверено» означает, что сценарий ещё нужно выполнить на тестовой PostgreSQL базе и/или в браузере с запущенным API. Не считайте старые прогоны на несовместимой схеме подтверждением этой версии.
+Release verification ran locally against PostgreSQL 17.12, the project's Express API, and the static preview at port 5501. Temporary smoke-test accounts and orders were removed after each run; the seeded catalog was restored to 10 products and 4 categories.
 
-## Условия запуска
+| Area | Check | Result |
+| --- | --- | --- |
+| Build | `npm run build` checks backend/frontend JavaScript syntax and required files | Passed |
+| Database | Fresh database bootstrap, repeat startup, schema/table creation | Passed; second startup preserved existing stock |
+| Seed | Catalog loaded without duplicates | Passed; 10 products, 4 categories |
+| Media | Request every seeded product image from the preview server | Passed; all 10 returned HTTP 200 |
+| Catalog | `GET /api/categories`, product listing, and category filter | Passed |
+| Registration | Register, login, reject invalid password | Passed |
+| Pet profiles | Create and read a user's pet | Passed |
+| Cart | Add product, change quantity, remove product | Passed |
+| Stock | Reject add-to-cart for a product with zero stock | Passed; API returned 409 |
+| Checkout | Reject empty cart; create an order, show order history, empty converted cart | Passed |
+| Admin access | Anonymous request returned 401; customer request returned 403 | Passed |
+| Admin catalog | Read admin lists; create and update a category and product | Passed |
+| Admin orders | Change order from `pending` to `confirmed` | Passed |
+| CORS | Request from the allowed local frontend origin | Passed |
+| Preview files | Store, admin page, JavaScript, CSS, logo, and product images | Passed; HTTP 200 |
 
-1. Создать пустую PostgreSQL базу.
-2. Выполнить `database/schema.sql`, затем `database/seed.sql`.
-3. Скопировать `backend/.env.example` в `backend/.env`, указать `DATABASE_URL`, задать случайный `JWT_SECRET` длиной не менее 32 байт и разрешённый `FRONTEND_ORIGIN`.
-4. В `backend/` выполнить `npm ci`, затем `npm run dev`.
-5. Из корня репозитория запустить `python -m http.server 5500` и открыть `/frontend/`.
+## Not verified in this environment
 
-## База и каталог
-
-| ID | Сценарий | Ожидаемый результат | Статус текущей версии |
-| --- | --- | --- | --- |
-| DB01 | Применить схему на пустой базе | Создаются 10 таблиц, ограничения и индексы без ошибок | Не проверено на PostgreSQL в этой ревизии |
-| DB02 | Выполнить seed дважды | Четыре категории и десять товаров; повтор не создаёт дубликаты | Ранее заявлен прогон на PGlite; повторно здесь не проверен |
-| DB03 | Проверить пути изображений из seed | Все десять файлов существуют под `frontend/assets/products/` | Проверено статически |
-| WEB01 | Открыть главную и каталог при работающем API | Данные каталога загружаются; категории берутся из `/api/categories` | Не проверено с работающим API |
-| API00 | Запросить каталог с `limit=1` и `offset=1` | `pagination.count` остаётся общим числом результатов, а не числом записей на текущей странице | Исправлено в этой ревизии; БД-сценарий не вызван |
-| WEB02 | API категорий недоступно, товары доступны | Категории фильтра строятся из товаров, показывается предупреждение | Код просмотрен; сценарий в браузере с API не вызван |
-| WEB03 | Каталог пуст или API недоступно | Понятное пустое/ошибочное состояние, без исключения в интерфейсе | Код просмотрен; сценарий в браузере с API не вызван |
-| WEB04 | Товар с остатком 0 | Недоступен для добавления в корзину | Код просмотрен; сценарий с API не вызван |
-
-## Аккаунт, корзина и заказы
-
-| ID | Сценарий | Ожидаемый результат | Статус текущей версии |
-| --- | --- | --- | --- |
-| API01 | Регистрация, вход, неверный пароль | Успех для корректных данных; `401` для неверного пароля | Не проверено на PostgreSQL в этой ревизии |
-| API02 | Создать питомца и прочитать профиль | Питомец привязан к вошедшему пользователю | Не проверено на PostgreSQL в этой ревизии |
-| API03 | Добавить товар, изменить количество, удалить | Проверяются остатки; сумма возвращается актуальной | Не проверено на PostgreSQL в этой ревизии |
-| API04 | Оформить непустую корзину | Заказ и снимки строк создаются транзакционно, остаток уменьшается | Не проверено на PostgreSQL в этой ревизии |
-| API05 | Пустая корзина или недостаточный остаток | Заказ не создаётся частично; возвращается понятная ошибка `400`/`409` | Не проверено на PostgreSQL в этой ревизии |
-| API06 | Посмотреть историю заказа | Статус отображается по-русски, позиции и сумма согласованы с БД | Код просмотрен; сценарий с API не вызван |
-
-## Админка и безопасность
-
-| ID | Сценарий | Ожидаемый результат | Статус текущей версии |
-| --- | --- | --- | --- |
-| ADM01 | Открыть `frontend/admin.html` без входа / под покупателем | Управляющие данные не выдаются; API отвечает `401`/`403` | Код просмотрен; сценарий с API не вызван |
-| ADM02 | Войти администратором и открыть статистику | Счётчики загружаются; новые заказы фильтруются статусом `pending` | Исправлено в этой ревизии; API-сценарий не вызван |
-| ADM03 | Создать и изменить товар/категорию | Поля соответствуют схеме; отключённые записи не видны в витрине | Не проверено на PostgreSQL в этой ревизии |
-| ADM04 | Перевести заказ между статусами | Допустимы `pending → confirmed|cancelled`, `confirmed → shipped|cancelled`, `shipped → delivered`; остальные переходы отклоняются | Исправлено соответствие UI и схемы; API-сценарий не вызван |
-| ADM05 | Снять роль администратора | Самому себе и последнему администратору снять роль нельзя; старый токен не даёт доступ | Код просмотрен; сценарий с API не вызван |
-| SEC01 | Проверить SQL-параметры, CORS, ошибки | Запросы параметризованы; origins заданы явно; внутренние ошибки не раскрывают SQL | Код просмотрен; динамическая проверка не выполнена |
-
-## Ограничения подтверждения
-
-- В отчётах команды ранее заявлялись успешные прогоны PGlite и 12 API-сценариев. Эти прогоны относятся к более ранним состояниям веток; они не подтверждают автоматически объединённую схему и backend.
-- В этой среде нет подключённой тестовой PostgreSQL базы. Не утверждайте, что весь сквозной сценарий проверен, пока не выполните строки со статусом «Не проверено».
-- Онлайн-оплата, реальная SOS-доставка, ИИ-анализ, AR/3D, Mystery Box, календарь здоровья и бонусная программа не входят в работающее текущее приложение; описание этих идей в PRD не означает их реализации.
+- Pixel-by-pixel review and browser-console capture were unavailable because no controllable browser surface was attached to this chat. The HTML, scripts, styles, routes, and image responses were checked over HTTP.
+- The deployed Render service has not been created: this workspace has no Render account/API credential. `render.yaml` is ready for a one-time Blueprint connection by a repository owner.
+- Final checks must be repeated against the deployed URL after Render finishes provisioning. The free preview database is temporary; see `README.md` before using it for more than a short demonstration.
+- Online payment, real SOS delivery, AI food-label analysis, AR/3D, Mystery Box, health calendar, and loyalty points are outside the current implementation.
