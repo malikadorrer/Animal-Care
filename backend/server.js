@@ -203,6 +203,18 @@ app.get('/api/orders/my', auth, route(async (req, res) => {
   res.json({ items: result.rows });
 }));
 
+app.get('/api/categories', route(async (req, res) => {
+  const result = await pool.query(
+    `SELECT c.id, c.name, c.slug, c.description, COUNT(p.id)::int AS product_count
+       FROM categories c
+       LEFT JOIN products p ON p.category_id = c.id AND p.is_active = true
+      WHERE c.is_active = true
+      GROUP BY c.id
+      ORDER BY c.name, c.id`
+  );
+  res.json({ items: result.rows });
+}));
+
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Маршрут не найден.' } }));
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
