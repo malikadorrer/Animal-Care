@@ -153,4 +153,9 @@ CREATE INDEX IF NOT EXISTS order_items_product_id_idx ON order_items(product_id)
 CREATE INDEX IF NOT EXISTS favorites_product_id_idx ON favorites(product_id);
 CREATE INDEX IF NOT EXISTS reviews_product_published_idx ON reviews(product_id, is_published);
 
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT 'Алматы' CHECK(length(trim(city)) BETWEEN 1 AND 100),
+    ADD COLUMN IF NOT EXISTS avatar_url text;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS short_description text;
+CREATE INDEX IF NOT EXISTS cart_user_idx ON cart(user_id);
 COMMIT;

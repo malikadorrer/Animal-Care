@@ -4,7 +4,7 @@ const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..', '..');
 const scripts = [
-  'backend/server.js',
+  ...fs.readdirSync(path.join(root, 'backend')).filter(name => name.endsWith('.js')).map(name => 'backend/' + name),
   'backend/scripts/bootstrap-db.js',
   'frontend/app.js',
   'frontend/admin.js'
@@ -32,8 +32,8 @@ for (const relativePath of [...scripts, ...requiredFiles]) {
 const seedPath = path.join(root, 'database', 'seed.sql');
 const seed = fs.existsSync(seedPath) ? fs.readFileSync(seedPath, 'utf8') : '';
 const images = [...new Set(seed.match(/assets\/products\/[^']+/g) || [])];
-if (images.length !== 10) {
-  console.error(`Build check failed: expected 10 product image paths in seed.sql, found ${images.length}.`);
+if (images.length < 16 || seed.includes("NULL::text")) {
+  console.error(`Build check failed: expected at least 16 product image paths in seed.sql, found ${images.length}.`);
   process.exitCode = 1;
 }
 for (const image of images) {

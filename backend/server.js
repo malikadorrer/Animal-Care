@@ -4,16 +4,12 @@ const cors = require('cors');
 const helmet = require('helmet');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { Pool } = require('pg');
+const { pool } = require('./db');
 const { randomUUID } = require('crypto');
 const path = require('path');
 
 if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL in backend/.env.');
 const app = express();
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined
-});
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || Buffer.byteLength(jwtSecret) < 32 || jwtSecret.startsWith('CHANGE_ME')) throw new Error('Set a random JWT_SECRET of at least 32 bytes in backend/.env.');
 const port = Number(process.env.PORT || 3000);
@@ -36,10 +32,23 @@ const userView = (u) => ({ id: u.id, email: u.email, full_name: u.full_name, pho
 const tokenFor = (u) => jwt.sign({ role: u.role }, jwtSecret, { subject: String(u.id), expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
 app.disable('x-powered-by');
-app.use(helmet());
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+app.use(helmet({ contentSecurityPolicy: { directives: {
+  imgSrc: ["'self'", "https:", "data:"], upgradeInsecureRequests: null
+} } }));
+const cookieOptions = req => ({ httpOnly: true, secure: req.secure, sameSite: 'lax', path: '/' });
+app.post('/api/auth/logout', (req, res) => res.clearCookie('ac_session', cookieOptions(req)).sendStatus(204));
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5500,http://127.0.0.1:5500,http://localhost:5501,http://127.0.0.1:5501')
   .split(',').map((origin) => origin.trim()).filter(Boolean);
-app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)) }));
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && !['GET','HEAD'].includes(req.method) &&
+      origin !== req.protocol + '://' + req.get('host') && !allowedOrigins.includes(origin)) {
+    return res.status(403).json({ error: { message: 'Источник запроса запрещён.' } });
+  }
+  next();
+});
+app.use(cors({ credentials: true, origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)) }));
 app.use(express.json({ limit: '100kb' }));
 
 const authAttemptBuckets = new Map();
@@ -66,13 +75,13 @@ const authAttemptLimit = (req, res, next) => {
 const clearAuthAttempts = (req) => authAttemptBuckets.delete(`${req.ip}:${req.path}`);
 
 const auth = route(async (req, res, next) => {
-  const match = (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
+  const match = (req.get('cookie') || '').match(/(?:^|; *)ac_session=([^;]+)/) || (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
   if (!match) fail(401, 'AUTH_REQUIRED', 'Войдите в аккаунт, чтобы продолжить.');
   try {
     const payload = jwt.verify(match[1], jwtSecret);
     req.user = { id: idValue(payload.sub), role: payload.role };
   } catch (error) {
-    if (error instanceof ApiError) throw error;
+    if (error instanceof ApiError || error instanceof require('./validation').ApiError) throw error;
     fail(401, 'INVALID_TOKEN', 'Сессия недействительна или истекла. Войдите снова.');
   }
   next();
@@ -131,7 +140,7 @@ const slugValue = (value, fallback) => {
   return (cleaned || fallback).slice(0, 80);
 };
 const uniqueSlug = (value, fallback) => slugValue(value, fallback).slice(0, 68) + '-' + randomUUID().slice(0, 8);
-const productFields = `p.id,p.category_id,c.name AS category_name,c.slug AS category_slug,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.target_species,p.min_age_months,p.max_age_months,p.image_url,p.is_active,p.created_at,p.updated_at`;
+const productFields = `p.id,p.category_id,c.name AS category_name,c.slug AS category_slug,p.sku,p.slug,p.name,p.short_description,p.description,p.price,p.stock_quantity,p.target_species,p.min_age_months,p.max_age_months,p.image_url,p.is_active,p.created_at,p.updated_at`;
 const orderStatuses = new Set(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']);
 const orderTransitions = {
   pending: new Set(['confirmed', 'cancelled']),
@@ -185,14 +194,14 @@ app.get('/api/products', route(async (req, res) => {
   const sort = req.query.sort == null ? 'p.id DESC' : sortOptions[req.query.sort];
   if (!sort) fail(400, 'VALIDATION_ERROR', 'Неизвестный вариант сортировки.');
   const result = await pool.query(
-    "SELECT p.id,p.category_id,c.name AS category_name,c.slug AS category_slug,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.target_species,p.min_age_months,p.max_age_months,p.image_url,count(*) OVER()::int AS total_count FROM products p JOIN categories c ON c.id=p.category_id WHERE p.is_active=true AND c.is_active=true AND ($1::text IS NULL OR p.name ILIKE '%'||$1||'%' OR p.description ILIKE '%'||$1||'%') AND ($2::text IS NULL OR c.slug=$2) AND ($3::text IS NULL OR p.target_species IN ($3,'all')) AND ($4::numeric IS NULL OR p.price >= $4) AND ($5::numeric IS NULL OR p.price <= $5) ORDER BY " + sort + " LIMIT $6 OFFSET $7",
+    "SELECT p.id,p.category_id,c.name AS category_name,c.slug AS category_slug,p.sku,p.slug,p.name,p.short_description,p.description,p.price,p.stock_quantity,p.target_species,p.min_age_months,p.max_age_months,p.image_url,count(*) OVER()::int AS total_count FROM products p JOIN categories c ON c.id=p.category_id WHERE p.is_active=true AND c.is_active=true AND ($1::text IS NULL OR p.name ILIKE '%'||$1||'%' OR p.description ILIKE '%'||$1||'%') AND ($2::text IS NULL OR c.slug=$2) AND ($3::text IS NULL OR p.target_species IN ($3,'all')) AND ($4::numeric IS NULL OR p.price >= $4) AND ($5::numeric IS NULL OR p.price <= $5) ORDER BY " + sort + " LIMIT $6 OFFSET $7",
     [q, category, pet, minPrice, maxPrice, limit, offset]
   );
   res.json({ items: result.rows.map(({ total_count, ...item }) => item), pagination: { limit, offset, count: result.rows[0]?.total_count || 0 } });
 }));
 app.get('/api/products/:id', route(async (req, res) => {
   const result = await pool.query(
-    "SELECT p.id,p.category_id,c.name AS category_name,c.slug AS category_slug,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.target_species,p.min_age_months,p.max_age_months,p.image_url FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=$1 AND p.is_active=true AND c.is_active=true",
+    "SELECT p.id,p.category_id,c.name AS category_name,c.slug AS category_slug,p.sku,p.slug,p.name,p.short_description,p.description,p.price,p.stock_quantity,p.target_species,p.min_age_months,p.max_age_months,p.image_url FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=$1 AND p.is_active=true AND c.is_active=true",
     [idValue(req.params.id)]
   );
   if (!result.rowCount) fail(404, 'PRODUCT_NOT_FOUND', 'Товар не найден.');
@@ -210,7 +219,8 @@ app.post('/api/auth/register', authAttemptLimit, route(async (req, res) => {
   const result = await pool.query("INSERT INTO users (email,password_hash,full_name,phone) VALUES ($1,$2,$3,$4) RETURNING id,email,full_name,phone,role,created_at", [email, hash, fullName, phone]);
   const user = result.rows[0];
   clearAuthAttempts(req);
-  res.status(201).json({ user: userView(user), token: tokenFor(user) });
+  res.cookie('ac_session', tokenFor(user), cookieOptions(req));
+  res.status(201).json({ user: userView(user) });
 }));
 app.post('/api/auth/login', authAttemptLimit, route(async (req, res) => {
   const email = text(req.body.email, 'email', 254).toLowerCase();
@@ -220,9 +230,11 @@ app.post('/api/auth/login', authAttemptLimit, route(async (req, res) => {
   const user = result.rows[0];
   if (!user || !(await bcrypt.compare(password, user.password_hash))) fail(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль.');
   clearAuthAttempts(req);
-  res.json({ user: userView(user), token: tokenFor(user) });
+  res.cookie('ac_session', tokenFor(user), cookieOptions(req));
+  res.json({ user: userView(user) });
 }));
 
+require('./profile')(app, { pool, auth, route, text, fail, idValue });
 app.get('/api/pets', auth, route(async (req, res) => {
   const result = await pool.query('SELECT id,user_id,name,species,breed,birth_date,sex,weight_kg,notes,created_at FROM pets WHERE user_id=$1 ORDER BY created_at DESC,id DESC', [req.user.id]);
   res.json({ items: result.rows });
@@ -560,6 +572,6 @@ app.use((error, req, res, next) => {
   res.status(status).json({ error: { code, message } });
 });
 
-const server = app.listen(port, () => console.log('Animal Care API listening on port ' + port));
+const server = app.listen(port, process.env.HOST || '127.0.0.1', () => console.log('Animal Care API listening on port ' + port));
 async function shutdown() { server.close(async () => { await pool.end(); process.exit(0); }); }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);

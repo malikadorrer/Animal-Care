@@ -4,7 +4,7 @@
   const localApi = ['5500', '5501'].includes(location.port)
     ? `${location.protocol}//${location.hostname}:3000/api`
     : '/api';
-  const API = localStorage.getItem('animalCareApi') || localApi;
+  const API = localApi;
   const $ = (selector, root = document) => root.querySelector(selector);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(value) || 0)} ₸`;
@@ -21,10 +21,7 @@
   const dialog = $('#admin-dialog');
   const form = $('#admin-form');
   const toast = $('#admin-toast');
-  const token = localStorage.getItem('animalCareToken') || '';
   let user = {};
-  try { user = JSON.parse(localStorage.getItem('animalCareUser') || '{}'); } catch { user = {}; }
-
   const state = {
     activeSection: 'overview',
     categories: [],
@@ -44,10 +41,10 @@
     let response;
     try {
       response = await fetch(`${API}${path}`, {
-        ...options,
+        ...options, credentials:"include", signal:AbortSignal.timeout(15000),
         headers: {
           ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-          Authorization: `Bearer ${token}`,
+          
           ...(options.headers || {})
         }
       });
@@ -342,22 +339,19 @@
     });
   });
 
-  $('#admin-signout').addEventListener('click', () => {
-    ['animalCareToken', 'animalCareUser', 'animalCareActivePet'].forEach((key) => localStorage.removeItem(key));
-    window.location.href = 'index.html#account';
+  $('#admin-signout').addEventListener('click', async () => {
+    try {
+      await api('/auth/logout', {method:'POST'});
+      location.href = 'index.html#account';
+    } catch (error) { handleError(error); }
   });
-
-  if (!token) {
-    setApiStatus('Нет входа', 'error');
-    showGate('Для входа в панель сначала войди в магазин под аккаунтом администратора.');
-  } else if (user.role !== 'admin') {
-    setApiStatus('Нет доступа', 'error');
-    showGate('В сохранённой сессии нет роли администратора. Войди под аккаунтом с правами администратора.');
-  } else {
+  api('/profile').then(result => {
+    user = result.user;
+    if (user.role !== 'admin') return showGate('Войдите с правами администратора.');
     gate.hidden = true;
     workspace.hidden = false;
-    $('#admin-user').textContent = user.full_name || user.email || 'Администратор';
+    $('#admin-user').textContent = user.full_name;
     $('#admin-signout').hidden = false;
-    loadOverview().catch(handleError);
-  }
+    return loadOverview();
+  }).catch(error => showGate(error.message));
 })();

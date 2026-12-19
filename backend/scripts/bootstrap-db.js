@@ -29,14 +29,7 @@ async function bootstrap() {
     await client.query('BEGIN');
     await client.query(readSql('database/schema.sql'));
 
-    const catalog = await client.query('SELECT count(*)::int AS count FROM products');
-    if (catalog.rows[0].count === 0) {
-      await client.query(readSql('database/seed.sql'));
-      console.log('Animal Care database initialized with the starter catalog.');
-    } else {
-      console.log('Animal Care database schema is ready; existing catalog data was preserved.');
-    }
-
+    if (process.env.DB_SEED_CATALOG !== 'false') await client.query(readSql('database/seed.sql'));
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

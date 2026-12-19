@@ -4,7 +4,7 @@
   const localApi = ['5500', '5501'].includes(location.port)
     ? `${location.protocol}//${location.hostname}:3000/api`
     : '/api';
-  const API = localStorage.getItem('animalCareApi') || localApi;
+  const API = localApi;
   const KEYS = { token: 'animalCareToken', user: 'animalCareUser', pet: 'animalCareActivePet' };
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -12,8 +12,9 @@
   const number = (value) => Number(value) || 0;
   const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(number(value))} ₸`;
 
-  let token = localStorage.getItem(KEYS.token) || '';
-  let user = readJson(KEYS.user, {});
+  let token = false;
+  let user = {};
+  let favorites = new Set();
   let activePetId = localStorage.getItem(KEYS.pet) || '';
   let products = [];
   let categories = null;
@@ -31,8 +32,8 @@
     let response;
     try {
       response = await fetch(`${API}${path}`, {
-        ...options,
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) }
+        ...options, credentials: 'include', signal: AbortSignal.timeout(15000),
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
       });
     } catch {
       throw new Error('Не удаётся подключиться к API. Проверь, что сервер Animal Care запущен.');
@@ -96,8 +97,9 @@
     const image = imageFor(product);
     return `<article class="product-card">
       <button class="product-visual" type="button" data-open-product="${escapeHtml(product.id)}" aria-label="Подробнее: ${escapeHtml(product.name)}"><span class="product-badge">${available ? 'В наличии' : 'Нет в наличии'}</span><img src="${image}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png" loading="lazy"></button>
-      <div class="product-info"><div class="product-meta">${escapeHtml(categoryLabel(product))}</div><h3 class="product-name">${escapeHtml(product.name)}</h3><p class="product-desc">${escapeHtml(product.description || '')}</p>
-      <div class="product-foot"><b class="product-price">${money(product.price)}</b><button class="quick-add" type="button" data-add-product="${escapeHtml(product.id)}" ${available ? '' : 'disabled'}>${available ? 'В корзину' : 'Нет в наличии'}</button></div><p class="stock-note">${available ? `Остаток: ${number(product.stock_quantity)} шт.` : 'Сейчас нет в наличии'}</p></div>
+      <div class="product-info"><div class="product-meta">${escapeHtml(categoryLabel(product))} · ${product.target_species === 'cat' ? 'Для кошек' : product.target_species === 'dog' ? 'Для собак' : 'Для всех'}</div><h3 class="product-name">${escapeHtml(product.name)}</h3><p class="product-desc">${escapeHtml(product.short_description || product.description || '')}</p>
+      <div class="product-foot"><b class="product-price">${money(product.price)}</b><button class="quick-add" type="button" data-add-product="${escapeHtml(product.id)}" ${available ? '' : 'disabled'}>${available ? 'В корзину' : 'Нет в наличии'}</button></div><p class="stock-note">${available ? `Остаток: ${number(product.stock_quantity)} шт.` : 'Сейчас нет в наличии'}</p>
+      <button class="fav" type="button" data-fav="${escapeHtml(product.id)}">${favLabel(String(product.id))}</button></div>
     </article>`;
   }
 
@@ -309,12 +311,20 @@
       return;
     }
     try {
-      const [ordersData, petsData] = await Promise.all([api('/orders/my'), api('/pets')]);
+      const [ordersData, petsData, profile, saved] = await Promise.all([
+        api('/orders/my'), api('/pets'), api('/profile'), api('/favorites')
+      ]);
+      user = profile.user;
+      favorites = new Set(saved.ids);
+      for (const field of $('#profile-form').elements) {
+        if (field.name) field.value = user[field.name] || '';
+      }
+      renderFavorites();
       pets = Array.isArray(petsData.items) ? petsData.items : [];
       $('#auth-panel').classList.add('hide');
       $('#account-panel').classList.remove('hide');
       $('#admin-entry').classList.toggle('hide', user.role !== 'admin');
-      $('#account-user').innerHTML = `<span class="eyebrow">АККАУНТ ПОДКЛЮЧЁН</span><h2>${escapeHtml(user.full_name || user.email || 'Покупатель')}</h2><p>${escapeHtml(user.email || '')}</p>`;
+      $('#account-user').innerHTML = `${user.avatar_url ? '<img class="avatar" alt="Аватар" src="' + escapeHtml(user.avatar_url) + '" data-fallback-image="assets/icon-hamster.png">' : ''}<h2>${escapeHtml(user.full_name || user.email || 'Покупатель')}</h2><p>${escapeHtml(user.email || '')}</p>`;
       renderPets();
       const orders = Array.isArray(ordersData.items) ? ordersData.items : [];
       $('#orders-list').innerHTML = orders.length ? orders.map((order) => `<article class="order-row"><b>Заказ №${escapeHtml(order.id)}</b><span>${money(order.total_amount)}</span><small>Статус: ${escapeHtml(orderStatusLabel(order.status))} · ${escapeHtml(new Date(order.created_at).toLocaleDateString('ru-RU'))}</small></article>`).join('') : '<p class="muted-copy">Заказов пока нет.</p>';
@@ -355,7 +365,13 @@
     } catch (error) { $('#pet-message').textContent = error.message; }
   }
 
-  function signOut(showMessage = true) {
+  async function signOut(showMessage = true) {
+    if (showMessage) {
+      try { await api('/auth/logout', {method:'POST'}); }
+      catch (error) { toast(error.message, 'error'); return; }
+    }
+    favorites.clear();
+    renderFavorites();
     token = '';
     user = {};
     pets = [];
@@ -363,7 +379,7 @@
     cart = { items: [], total_amount: 0 };
     [KEYS.token, KEYS.user, KEYS.pet].forEach((key) => localStorage.removeItem(key));
     updateCartBadge();
-    if (showMessage) toast('Ты вышла из аккаунта.');
+    if (showMessage) toast('Вы вышли из аккаунта.');
     navigate('account');
   }
 
@@ -410,10 +426,10 @@
       $('#auth-message').textContent = '';
       try {
         const data = await api(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(form) });
-        token = data.token;
+        token = true;
         user = data.user || {};
-        localStorage.setItem(KEYS.token, token);
-        localStorage.setItem(KEYS.user, JSON.stringify(user));
+
+
         await loadAccount();
         await refreshCart();
         toast(mode === 'login' ? 'Вход выполнен.' : 'Аккаунт создан.', 'success');
@@ -473,8 +489,55 @@
     window.addEventListener('popstate', () => navigate(location.hash.slice(1), false));
   }
 
+  function favLabel(id) {
+    return favorites.has(id) ? '♥ Убрать из избранного' : '♡ В избранное';
+  }
+  function renderFavorites() {
+    const list = products.filter(item => favorites.has(String(item.id)));
+    $('[data-pane="favorites"]').innerHTML = list.map(productCard).join('') || '<p>В избранном пока нет доступных товаров.</p>';
+    $$('[data-fav]').forEach(button => { button.textContent = favLabel(button.dataset.fav); });
+  }
+  document.addEventListener('click', async event => {
+    const tab = event.target.closest('[data-tab]');
+    if (tab) {
+      $$('[data-pane]').forEach(el => { el.hidden = el.dataset.pane !== tab.dataset.tab; });
+      $$('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el === tab)));
+    }
+    const button = event.target.closest('[data-fav]');
+    if (!button) return;
+    if (!token) { navigate('account'); return; }
+    const id = button.dataset.fav;
+    const remove = favorites.has(id);
+    button.disabled = true;
+    try {
+      await api('/favorites/' + id, {method: remove ? 'DELETE' : 'PUT'});
+      if (remove) favorites.delete(id); else favorites.add(id);
+      renderFavorites();
+    } catch (error) { toast(error.message, 'error'); }
+    finally { button.disabled = false; }
+  });
+  $('#profile-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = $('button', form);
+    button.disabled = true;
+    try {
+      await api('/profile', {method:'PUT', body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+      await loadAccount();
+      toast('Данные сохранены.', 'success');
+    } catch (error) { toast(error.message, 'error'); }
+    finally { button.disabled = false; }
+  });
+  $('[data-tab="info"]').click();
   bindEvents();
   navigate(location.hash.slice(1) || 'home', false);
-  loadProducts();
-  if (token) { loadAccount(); refreshCart(); }
+  loadProducts().then(renderFavorites);
+  localStorage.removeItem(KEYS.token);
+  localStorage.removeItem(KEYS.user);
+  api('/profile').then(data => {
+    token = true;
+    user = data.user;
+    loadAccount();
+    refreshCart();
+  }).catch(error => { if (!/Войдите|Сессия/i.test(error.message)) toast(error.message, 'error'); });
 })();
