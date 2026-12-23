@@ -38,7 +38,9 @@ app.use(helmet({ contentSecurityPolicy: { directives: {
 } } }));
 const cookieOptions = req => ({ httpOnly: true, secure: req.secure, sameSite: 'lax', path: '/' });
 app.post('/api/auth/logout', (req, res) => res.clearCookie('ac_session', cookieOptions(req)).sendStatus(204));
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5500,http://127.0.0.1:5500,http://localhost:5501,http://127.0.0.1:5501')
+const localOrigins = process.env.NODE_ENV === 'production' ? '' :
+  'http://localhost:5500,http://127.0.0.1:5500,http://localhost:5501,http://127.0.0.1:5501';
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || localOrigins)
   .split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use((req, res, next) => {
   const origin = req.get('origin');
@@ -167,7 +169,15 @@ async function cartView(db, userId) {
   return { id: cart.id, items: result.rows, total_amount: total.toFixed(2) };
 }
 
-app.get('/api/health', route(async (req, res) => { await pool.query('SELECT 1'); res.json({ status: 'ok' }); }));
+// Render checks liveness frequently. Let an idle Neon compute sleep between requests.
+app.get('/api/live', (req, res) => res.json({ status: 'ok' }));
+app.get('/api/health', route(async (req, res) => {
+  await pool.query('SELECT 1');
+  res.set('Cache-Control', 'no-store').json({
+    status: 'ok',
+    version: process.env.RENDER_GIT_COMMIT?.slice(0, 7) || 'local'
+  });
+}));
 
 app.get('/api/categories', route(async (req, res) => {
   const result = await pool.query(

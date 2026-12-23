@@ -9,7 +9,7 @@ services:
     region: frankfurt
     buildCommand: npm --prefix backend ci && npm run build
     startCommand: npm --prefix backend start
-    healthCheckPath: /api/health
+    healthCheckPath: /api/live
     envVars:
       - key: NODE_ENV
         value: production
