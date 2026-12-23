@@ -29,6 +29,17 @@ npm --prefix backend ci && npm run build && npm --prefix backend start
 
 Чтобы запускать фронтенд отдельным статическим сервером, установите `SERVE_FRONTEND=false`, запустите API на 3000 и из корня проекта выполните `python -m http.server 5501`. В этом режиме магазин будет на `http://localhost:5501/frontend/`.
 
+## Обновление сайта
+
+Адрес магазина — https://animal-care-preview.onrender.com/ . Рабочая ветка — `main`.
+После слияния в неё GitHub Actions запускает `Publish Animal Care` и ждёт совпадения версии в `/api/health` с коммитом.
+Статус виден на вкладке Actions. Если сборка завершилась ошибкой, проверьте журнал Render перед повторным запуском.
+
+Для подключения через публичный URL репозитория сервер проверяет OIDC-подпись GitHub, идентификатор проекта,
+ветку и путь к процессу публикации. Секрет `RENDER_DEPLOY_HOOK` хранится в Environment этого веб-сервиса.
+При смене домена обновите адрес в `backend/deployment.js` и `.github/workflows/deploy.yml`.
+При первом запуске на новом сервисе потребуется один раз указать его Deploy Hook в Environment и пересобрать сервис.
+
 ## Публикация на Render
 
 1. Создайте отдельную PostgreSQL в Neon и скопируйте строку подключения с TLS.

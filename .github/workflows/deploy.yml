@@ -1,0 +1,45 @@
+name: Publish Animal Care
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: render-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'malikadorrer/Animal-Care'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    env:
+      SITE: https://animal-care-preview.onrender.com
+    steps:
+      - name: Request deployment from the shop using GitHub OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Wake the free service before obtaining a short-lived identity.
+          curl -fsS --retry 4 --retry-all-errors --max-time 100 "$SITE/api/health"
+          jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$SITE/api/deploy" | jq -er '.value')
+          echo "::add-mask::$jwt"
+          curl -fsS --retry 2 --max-time 35 -H "Authorization: Bearer $jwt" \
+            -H 'Content-Type: application/json' --data "{\"sha\":\"$GITHUB_SHA\"}" "$SITE/api/deploy"
+      - name: Check the deployed revision
+        shell: bash
+        run: |
+          for i in {1..36}; do
+            if curl -fsS --max-time 15 "$SITE/api/health" | jq -e --arg sha "${GITHUB_SHA:0:7}" '.status == "ok" and .version == $sha'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Render did not report the requested version."
+          exit 1
