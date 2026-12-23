@@ -52,6 +52,7 @@ app.use((req, res, next) => {
 });
 app.use(cors({ credentials: true, origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)) }));
 app.use(express.json({ limit: '100kb' }));
+require('./deployment')(app);
 
 const authAttemptBuckets = new Map();
 const authAttemptWindowMs = 15 * 60 * 1000;
