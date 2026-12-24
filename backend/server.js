@@ -463,7 +463,17 @@ app.patch('/api/admin/users/:id/role', auth, requireAdmin, route(async (req, res
 }));
 
 if (process.env.SERVE_FRONTEND === 'true') {
-  app.use(express.static(path.resolve(__dirname, '../frontend'), { extensions: ['html'] }));
+  const frontend = path.resolve(__dirname, '../frontend');
+  app.use(express.static(frontend, { extensions: ['html'] }));
+  // Keep previously shared links valid after correcting mislabeled product images.
+  const files = new Set(require('node:fs').readdirSync(path.join(frontend, 'assets/products')));
+  app.get('/assets/products/:image', (req, res, next) => {
+    const match = /^([a-z0-9-]+)\.(jpg|png)$/.exec(req.params.image);
+    if (!match) return next();
+    const replacement = match[1] + (match[2] === 'jpg' ? '.png' : '.webp');
+    if (!files.has(replacement)) return next();
+    res.redirect(301, '/assets/products/' + replacement);
+  });
 }
 
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Маршрут не найден.' } }));

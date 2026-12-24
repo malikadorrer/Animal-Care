@@ -78,10 +78,16 @@ test('Animal Care · PostgreSQL + HTTP', async t => {
     assert.ok(dogs.items.every((p,i,a) => p.target_species !== 'cat' && (!i || +p.price >= +a[i-1].price)));
     for (const p of items) {
       const photo = await fetch(new URL(p.image_url, base));
-      assert.match(photo.headers.get('content-type'), /^image\//);
+      const types = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'};
+      assert.equal(photo.headers.get('content-type'), types[path.extname(p.image_url)]);
+      assert.equal(photo.redirected, false);
       assert.ok((await photo.arrayBuffer()).byteLength > 100);
       assert.ok(+p.price > 0);
       assert.ok(p.description.length > p.short_description.length);
+    }
+    for (const old of ['catnip-for-cats-20g.png', 'pink-moments-salmon-chicken-tuna-75g.jpg']) {
+      const photo = await fetch(base + '/assets/products/' + old);
+      assert.ok(photo.redirected && photo.ok);
     }
     for (const page of ['/', '/admin.html', '/admin.js', '/app.js', '/styles.css', '/admin.css']) {
       assert.ok((await fetch(base + page)).ok);

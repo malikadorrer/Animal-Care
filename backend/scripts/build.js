@@ -37,8 +37,21 @@ if (images.length < 40) {
   process.exitCode = 1;
 }
 for (const image of images) {
-  if (!fs.existsSync(path.join(root, 'frontend', image))) {
+  const filename = path.join(root, 'frontend', image);
+  if (!fs.existsSync(filename)) {
     console.error(`Build check failed: missing frontend/${image}`);
+    process.exitCode = 1;
+    continue;
+  }
+  const bytes = fs.readFileSync(filename);
+  const extension = path.extname(filename).toLowerCase();
+  const signatures = {
+    '.jpg': bytes.toString('hex', 0, 3) === 'ffd8ff',
+    '.png': bytes.toString('hex', 0, 8) === '89504e470d0a1a0a',
+    '.webp': bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
+  };
+  if (!signatures[extension]) {
+    console.error('Image format does not match file extension:', image);
     process.exitCode = 1;
   }
 }
