@@ -1,12 +1,12 @@
 # Заметки по админ API
 
-Админ API реализован в `backend/server.js`; UI находится в `frontend/admin.html`. Каждый маршрут требует Bearer-токен и проверяет текущую роль по PostgreSQL. Сохранённая в браузере роль сама по себе не даёт доступа.
+Админ API реализован в `backend/server.js`; UI находится в `frontend/admin.html`. Каждый маршрут требует сессию и проверяет текущую роль по PostgreSQL. Сохранённая в браузере роль сама по себе не даёт доступа.
 
 ## Маршруты
 
 - `GET /api/admin/products` — поиск, категория, активность и постраничная выдача.
-- `POST/PATCH /api/admin/products` — создать или изменить товар по каноническим полям схемы.
-- `GET/POST/PATCH /api/admin/categories` — список, создание, описание и включение/отключение категории.
+- `POST /api/admin/products`, `PATCH /api/admin/products/:id` — создать или изменить товар по каноническим полям схемы.
+- `GET/POST /api/admin/categories`, `PATCH /api/admin/categories/:id` — список, создание, описание и включение/отключение категории.
 - `GET /api/admin/orders` и `PATCH /api/admin/orders/:id/status` — просмотр и допустимая смена статусов.
 - `GET /api/admin/users` и `PATCH /api/admin/users/:id/role` — просмотр без паролей и смена роли.
 
@@ -16,4 +16,4 @@
 
 ## Избранное
 
-Избранное не подключено к API и не заявляется как готовая функция этой версии.
+Список хранится в `favorites`. Покупателю доступны `GET /api/favorites` и `PUT/DELETE /api/favorites/:id` в рамках своего аккаунта.

@@ -6,7 +6,7 @@ if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL in backend/.env
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 12000,
   statement_timeout: 15000,
   idle_in_transaction_session_timeout: 20000
 });

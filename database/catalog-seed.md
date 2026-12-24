@@ -1,20 +1,46 @@
-# Seed catalog handoff
+# Начальный каталог Animal Care
 
-`database/seed.sql` is compatible with `database/schema.sql` and creates exactly 10 products in four categories. It is for development only; rerunning it restores the seeded product values and stock quantities. Image paths are relative to `frontend/` and point to local files checked into the repository.
+В чистой базе 40 товаров и 6 категорий. Цены даны в тенге на момент наполнения. В работающем магазине их можно изменить через админку. Фотографии находятся в `frontend/assets/products/`.
 
-| SKU | Product | Category | Pet / age, months | Price, ₸ | Stock | Image file |
-| --- | --- | --- | --- | ---: | ---: | --- |
-| `FOOD-DOG-GRANDORF-001` | Сухой корм Grandorf для взрослых собак, 3 кг | food | dog / 12+ | 14,500 | 25 | `assets/products/grandorf-adult-dog-3kg.jpg` |
-| `FOOD-CAT-ROYAL-CANIN-KITTEN-001` | Сухой корм Royal Canin Kitten для котят, 2 кг | food | cat / 0–12 | 11,200 | 18 | `assets/products/royal-canin-kitten-2kg.jpg` |
-| `FOOD-CAT-PROPLAN-SALMON-001` | Влажный корм Pro Plan Sterilised с лососем, 85 г | food | cat / 12+ | 650 | 120 | `assets/products/pro-plan-sterilised-cat-salmon-85g.jpg` |
-| `FOOD-CAT-PROPLAN-GI-001` | Влажный корм Pro Plan Gastrointestinal с курицей, 85 г | food | cat / 12+ | 1,100 | 10 | `assets/products/food-proplan-gastrointestinal-chicken-85g.jpg` |
-| `TOY-CAT-FEATHER-001` | Игрушка-дразнилка с перьями для кошек | toys | cat / 2+ | 2,300 | 40 | `assets/products/feather-teaser-cat.jpg` |
-| `TOY-DOG-ROPE-001` | Прочный канат-игрушка для собак, 30 см | toys | dog / 3+ | 3,100 | 30 | `assets/products/rope-toy-dog-30cm.jpg` |
-| `TOY-DOG-TRIXIE-DUMBBELL-001` | Резиновая игрушка Trixie «Гантель», 15 см | toys | dog / 3+ | 1,990 | 0 | `assets/products/toy-trixie-dumbbell-15cm.jpg` |
-| `CARE-ALL-SHAMPOO-001` | Гипоаллергенный шампунь с алоэ, 300 мл | care | all / 2+ | 4,200 | 15 | `assets/products/hypoallergenic-shampoo.jpg` |
-| `ACC-ALL-DOUBLE-BOWLS-001` | Двойная керамическая миска на подставке | accessories | all / 0+ | 7,800 | 12 | `assets/products/double-bowls-stand.jpg` |
-| `ACC-CAT-CARRIER-M-001` | Пластиковая переноска с металлической дверцей, размер M | accessories | cat / 2+ | 16,900 | 2 | `assets/products/carrier-metal-door-size-m.jpg` |
-
-Age bounds are inclusive: `min_age_months` is the lower bound, `max_age_months` is the upper bound, and `NULL` means no upper limit. Universal products use `target_species = 'all'`. The Trixie toy has zero stock so the storefront can verify the unavailable state.
-
-Run `database/schema.sql`, then `database/seed.sql`. All listed image paths are relative to `frontend/` and are checked into `frontend/assets/products/`.
+| Категория | Товар | Цена, ₸ | Файл |
+|---|---|---:|---|
+| food | Сухой корм Grandorf для взрослых собак, 3 кг | 14500 | `grandorf-adult-dog-3kg.jpg` |
+| food | Сухой корм Royal Canin Kitten для котят, 2 кг | 11200 | `royal-canin-kitten-2kg.jpg` |
+| food | Влажный корм Pro Plan Sterilised с лососем, 85 г | 650 | `pro-plan-sterilised-cat-salmon-85g.jpg` |
+| food | Влажный корм Pro Plan Gastrointestinal с курицей, 85 г | 1100 | `food-proplan-gastrointestinal-chicken-85g.jpg` |
+| toys | Игрушка-дразнилка с перьями для кошек | 2300 | `feather-teaser-cat.jpg` |
+| toys | Прочный канат-игрушка для собак, 30 см | 3100 | `rope-toy-dog-30cm.jpg` |
+| toys | Резиновая игрушка Trixie «Гантель», 15 см | 1990 | `toy-trixie-dumbbell-15cm.jpg` |
+| care | Гипоаллергенный шампунь с алоэ, 300 мл | 4200 | `hypoallergenic-shampoo.jpg` |
+| accessories | Двойная керамическая миска на подставке | 7800 | `double-bowls-stand.jpg` |
+| accessories | Пластиковая переноска с металлической дверцей, размер M | 16900 | `carrier-metal-door-size-m.jpg` |
+| food | Влажный корм CIAO Pouch с тунцом магуро, куриным филе и ширасу, 40 г | 700 | `ciao-pouch-tuna-maguro-shirasu-40g.jpg` |
+| litter | Наполнитель Koyani из композитной глины и силикагеля | 1830 | `koyani-composite-clay-silica-litter.jpg` |
+| treats | Лакомство-пюре Pink Moments с лососем, курицей и тунцом, 75 г | 1535 | `pink-moments-salmon-chicken-tuna-75g.jpg` |
+| treats | Лакомство Compliment для собак: кроличьи уши с уткой, 90 г | 1785 | `compliment-rabbit-ears-duck-90g.jpg` |
+| food | Корм Greedy Family с уткой и грушей для собак, 1,8 кг | 17990 | `greedy-family-duck-pear-dog-18kg.jpg` |
+| food | Консервы Pink 365 для собак «Ягнёнок с тунцом», 400 г | 3115 | `pink-365-lamb-tuna-dog-400g.jpg` |
+| food | Корм Greedy Family с уткой и треской для кошек, 1,5 кг | 17990 | `greedy-family-duck-cod-cat-15kg.jpg` |
+| treats | Лакомство-пюре INABA CIAO Churu для кошек, куриное филе | 1900 | `inaba-ciao-churu-kidney-care-cat.jpg` |
+| food | Сухой корм Pink MEGA 3 с курицей для кошек, 1,5 кг | 18610 | `pink-mega3-cat-food-15kg.jpg` |
+| food | Консервы Dog Lunch для собак с говядиной и тыквой, 750 г | 1040 | `dog-lunch-beef-pumpkin-750g.jpg` |
+| treats | Лакомство-пюре Paddy Time для кошек с треской, курицей и уткой, 40 г | 1415 | `paddy-time-digestion-puree-cat-40g.jpg` |
+| treats | Лакомство-пюре с индейкой для кошек, 10 × 15 г | 1700 | `turkey-puree-cat-treat-10x15g.png` |
+| care | Трава для кошек, смесь семян, 50 г | 4150 | `cat-grass-seed-mix-50g.png` |
+| treats | Мясное лакомство для собак, 650 г | 3550 | `dog-beef-snack-650g.png` |
+| treats | Лакомство-пюре с ягнёнком для кошек, 10 × 15 г | 550 | `lamb-puree-cat-treat-10x15g.png` |
+| toys | Игрушка-мяч из растительного волокна для собак | 8000 | `plant-fiber-ball-dog-toy.png` |
+| accessories | Расчёска HistoTree 9202, красная | 2000 | `histotree-comb-9202-red.png` |
+| accessories | Лоток для кошек с бортиком и совком, фиолетовый | 6500 | `cat-litter-tray-scoop-purple.png` |
+| accessories | Поводок PANDA JP142504L, нейлон, 2 м | 6350 | `panda-nylon-dog-leash-jp142504l-2m.png` |
+| accessories | Ошейник для прогулок, размер S, оранжевый | 2350 | `orange-walking-collar-dog-size-s.png` |
+| accessories | Шлейка с поводком для собак, размер M, оранжевая | 20000 | `orange-dog-harness-leash-size-m.png` |
+| care | Шампунь Show Style для короткой шерсти, 5 л | 1600 | `show-style-short-coat-shampoo-5l.png` |
+| litter | Силикагелевый наполнитель RICH CAT, нейтральный, 4 л | 2250 | `rich-cat-neutral-silica-litter-4l.png` |
+| accessories | Ошейник для прогулок, размер S, голубой | 830 | `blue-walking-collar-dog-size-s.png` |
+| toys | Дразнилка с перьями для кошек, пластик | 4900 | `plastic-feather-teaser-cat.png` |
+| care | Пуходёрка Hello PET, малая | 1000 | `hello-pet-small-slicker-brush.png` |
+| care | Гель-лосьон Cliny для ухода за ушами животных, 100 мл | 2800 | `cliny-ear-care-lotion-100ml.png` |
+| toys | Теннисный мяч для собак, 7 см, жёлтый | 2300 | `yellow-tennis-ball-dog-7cm.png` |
+| toys | Кошачья мята, 20 г | 1600 | `catnip-for-cats-20g.png` |
+| care | Ножницы M-Pets для ухода за шерстью | 1700 | `mpets-straight-grooming-scissors-13327.png` |

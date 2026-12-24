@@ -22,8 +22,16 @@ module.exports = (app, { pool, auth, route, text, fail, idValue }) => {
     res.json({ ids: result.rows.map(row => String(row.product_id)) });
   }));
   app.put('/api/favorites/:id', auth, route(async (req, res) => {
-    await pool.query('INSERT INTO favorites(user_id,product_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
-      [req.user.id, idValue(req.params.id)]);
+    const productId = idValue(req.params.id);
+    const result = await pool.query(`
+      WITH active AS (
+        SELECT p.id FROM products p JOIN categories c ON c.id=p.category_id
+        WHERE p.id=$2 AND p.is_active AND c.is_active
+      ), saved AS (
+        INSERT INTO favorites(user_id,product_id) SELECT $1,id FROM active ON CONFLICT DO NOTHING
+      )
+      SELECT id FROM active`, [req.user.id, productId]);
+    if (!result.rowCount) fail(404, 'PRODUCT_NOT_FOUND', 'Товар недоступен.');
     res.sendStatus(204);
   }));
   app.delete('/api/favorites/:id', auth, route(async (req, res) => {

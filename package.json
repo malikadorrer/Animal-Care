@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "start": "npm --prefix backend start",
+    "test": "node --test backend/scripts/shop.test.js",
     "build": "npm --prefix backend run build"
   }
 }

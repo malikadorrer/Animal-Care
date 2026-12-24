@@ -8,9 +8,9 @@ top-level `database/` directory.
 
 | Area | Table and fields used by the API |
 | --- | --- |
-| Account | `users(id, email, password_hash, full_name, phone, role, created_at, updated_at)` |
+| Account | `users(id, email, password_hash, full_name, phone, city, avatar_url, role, created_at, updated_at)` |
 | Pet profile | `pets(id, user_id, name, species, breed, birth_date, sex, weight_kg, notes, created_at)` |
-| Catalog | `products(id, category_id, sku, slug, name, description, price, stock_quantity, target_species, min_age_months, max_age_months, image_url, is_active, created_at, updated_at)` |
+| Catalog | `products(id, category_id, sku, slug, name, short_description, description, price, stock_quantity, target_species, min_age_months, max_age_months, image_url, is_active, created_at, updated_at)` |
 | Category | `categories(id, parent_category_id, name, slug, description, is_active, created_at)` |
 | Cart | `cart(id, user_id, status, created_at, updated_at)`; `cart_items(id, cart_id, product_id, quantity, added_at)` |
 | Order | `orders(id, user_id, cart_id, recipient_name, recipient_phone, shipping_address, status, total_amount, customer_note, created_at, updated_at)` |
@@ -46,7 +46,7 @@ part of the current customer-storefront API contract.
 - Cart lines use `product_id` and `quantity`; only the authenticated user's
   active cart is read or changed.
 - Order creation accepts `recipient_name`, `recipient_phone`,
-  `shipping_address`, and optional `customer_note`. The API writes the order
+  `shipping_address`, and optional `customer_note` and the current cart `revision`. The API writes the order
   and snapshot lines, decrements `stock_quantity`, and converts the cart in
   one transaction.
 

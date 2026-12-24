@@ -31,7 +31,13 @@
   };
   let productItems = [];
   let toastTimer;
-  let searchTimer;
+  const timers = {};
+  const sequence = {};
+  document.addEventListener('error', ({target}) => {
+    if (!target.matches?.('[data-product-image]')) return;
+    target.removeAttribute('data-product-image');
+    target.src = 'assets/icon-bone.png';
+  }, true);
 
   class ApiError extends Error {
     constructor(message, status) { super(message); this.status = status; }
@@ -41,15 +47,14 @@
     let response;
     try {
       response = await fetch(`${API}${path}`, {
-        ...options, credentials:"include", signal:AbortSignal.timeout(15000),
+        ...options, credentials:"include", signal:AbortSignal.timeout(30000),
         headers: {
           ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-          
           ...(options.headers || {})
         }
       });
     } catch {
-      throw new ApiError('Не удаётся подключиться к API. Запусти backend и повтори загрузку.', 0);
+      throw new ApiError('Нет соединения с магазином. Повторите попытку.', 0);
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new ApiError(data.error?.message || 'Не удалось выполнить запрос.', response.status);
@@ -70,13 +75,15 @@
 
   function showGate(message) {
     gateMessage.textContent = message;
+    if (dialog.open) dialog.close();
     gate.hidden = false;
+    $('#admin-signout').hidden = true;
     workspace.hidden = true;
     gateLink.textContent = 'Войти в магазин';
   }
 
   function handleError(error) {
-    setApiStatus(error.status === 0 ? 'Нет соединения' : 'Ошибка API', 'error');
+    setApiStatus(error.status === 0 ? 'Нет соединения' : 'Ошибка запроса', 'error');
     if (error.status === 401 || error.status === 403) {
       showGate(error.message || 'Сервер не подтвердил права администратора. Войди снова под аккаунтом администратора.');
       return;
@@ -115,7 +122,7 @@
 
   async function loadOverview() {
     const [products, categories, orders, users] = await Promise.all([
-      api('/admin/products?is_active=true&limit=1'),
+      api('/products?limit=1'),
       api('/categories'),
       api('/admin/orders?status=pending&limit=1'),
       api('/admin/users?role=customer&limit=1')
@@ -124,24 +131,26 @@
     $('#stat-categories').textContent = Array.isArray(categories.items) ? categories.items.length : 0;
     $('#stat-orders').textContent = orders.pagination?.count ?? orders.items?.length ?? 0;
     $('#stat-users').textContent = users.pagination?.count ?? users.items?.length ?? 0;
-    setApiStatus('API подключён', 'ok');
+    setApiStatus('Данные обновлены', 'ok');
   }
 
   async function loadProducts() {
+    const id = sequence.products = (sequence.products || 0) + 1;
     $('#products-rows').innerHTML = rowMessage('Загружаем товары…', 6);
     if (!state.categories.length) await loadCategories();
     const query = queryString(state.products);
     const result = await api(`/admin/products?${query}`);
+    if (id !== sequence.products) return;
     const items = result.items || [];
     productItems = items;
     $('#products-rows').innerHTML = items.length ? items.map((item) => `
       <tr>
-        <td data-label="Товар"><div class="admin-product-cell">${item.image_url ? `<img src="${escapeHtml(item.image_url)}" alt="" loading="lazy">` : '<span class="admin-product-placeholder">🐾</span>'}<span><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.sku)}</small></span></div></td>
+        <td data-label="Товар"><div class="admin-product-cell">${item.image_url ? `<img data-product-image src="${escapeHtml(item.image_url)}" alt="" loading="lazy">` : '<span class="admin-product-placeholder">🐾</span>'}<span><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.sku)}</small></span></div></td>
         <td data-label="Категория">${escapeHtml(item.category_name || '—')}</td>
         <td data-label="Цена">${money(item.price)}</td>
         <td data-label="Остаток">${Number(item.stock_quantity) || 0}</td>
         <td data-label="Статус"><span class="admin-state ${item.is_active ? 'is-active' : 'is-inactive'}">${item.is_active ? 'Активен' : 'Скрыт'}</span></td>
-        <td data-label="Действия"><div class="admin-actions"><button class="button button-quiet" type="button" data-product-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-product-toggle="${escapeHtml(item.id)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
+        <td data-label="Действия"><div class="admin-actions"><button class="button button-quiet" type="button" data-product-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-product-toggle="${escapeHtml(item.id)}" data-revision="${escapeHtml(item.revision)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
       </tr>`).join('') : rowMessage('Товары не найдены', 6, 'Измени фильтры или добавь товар.');
     renderPager('#products-pagination', 'products', result.pagination || { offset: 0, limit: 50, count: items.length });
   }
@@ -150,15 +159,17 @@
     const categories = await loadCategories();
     $('#categories-rows').innerHTML = categories.length ? categories.map((item) => `
       <tr>
-        <td data-label="Категория"><b>${escapeHtml(item.name)}</b></td><td data-label="Slug"><code>${escapeHtml(item.slug)}</code></td><td data-label="Товаров">${Number(item.product_count) || 0}</td>
+        <td data-label="Категория"><b>${escapeHtml(item.name)}</b></td><td data-label="Адрес"><code>${escapeHtml(item.slug)}</code></td><td data-label="Товаров">${Number(item.product_count) || 0}</td>
         <td data-label="Статус"><span class="admin-state ${item.is_active ? 'is-active' : 'is-inactive'}">${item.is_active ? 'Активна' : 'Скрыта'}</span></td>
         <td data-label="Действия"><div class="admin-actions"><button class="button button-quiet" type="button" data-category-edit="${escapeHtml(item.id)}">Изменить</button><button class="button button-quiet" type="button" data-category-toggle="${escapeHtml(item.id)}" data-active="${item.is_active}">${item.is_active ? 'Скрыть' : 'Показать'}</button></div></td>
       </tr>`).join('') : rowMessage('Категорий пока нет', 5, 'Создай первую категорию каталога.');
   }
 
   async function loadOrders() {
+    const id = sequence.orders = (sequence.orders || 0) + 1;
     $('#orders-rows').innerHTML = rowMessage('Загружаем заказы…', 6);
     const result = await api(`/admin/orders?${queryString(state.orders)}`);
+    if (id !== sequence.orders) return;
     const items = result.items || [];
     $('#orders-rows').innerHTML = items.length ? items.map((item) => {
       const next = transitions[item.status] || [];
@@ -176,8 +187,10 @@
   }
 
   async function loadUsers() {
+    const id = sequence.users = (sequence.users || 0) + 1;
     $('#users-rows').innerHTML = rowMessage('Загружаем пользователей…', 5);
     const result = await api(`/admin/users?${queryString(state.users)}`);
+    if (id !== sequence.users) return;
     const items = result.items || [];
     $('#users-rows').innerHTML = items.length ? items.map((item) => `
       <tr>
@@ -197,7 +210,7 @@
       if (section === 'categories') await loadCategoriesTable();
       if (section === 'orders') await loadOrders();
       if (section === 'users') await loadUsers();
-      setApiStatus('API подключён', 'ok');
+      setApiStatus('Данные обновлены', 'ok');
     } catch (error) { handleError(error); }
   }
 
@@ -213,7 +226,7 @@
   }
 
   function openDialog(title, contents) {
-    form.innerHTML = `<div class="admin-dialog-heading"><div><span class="eyebrow">ANIMAL CARE</span><h2 id="admin-dialog-title">${escapeHtml(title)}</h2></div><button class="admin-dialog-close" type="button" data-dialog-close aria-label="Закрыть">×</button></div>${contents}<div class="admin-dialog-actions"><button class="button button-quiet" type="button" data-dialog-close>Отмена</button><button class="button button-primary" type="submit">Сохранить</button></div>`;
+    form.innerHTML = `<div class="admin-dialog-heading"><div><span class="eyebrow">ANIMAL CARE</span><h2 id="admin-dialog-title">${escapeHtml(title)}</h2></div><button class="admin-dialog-close" type="button" data-dialog-close aria-label="Закрыть">×</button></div>${contents}<p class="form-message" id="save-error" role="alert"></p><div class="admin-dialog-actions"><button class="button button-quiet" type="button" data-dialog-close>Отмена</button><button class="button button-primary" type="submit">Сохранить</button></div>`;
     dialog.showModal();
   }
 
@@ -222,18 +235,20 @@
     if (!categories.length) { notify('Сначала создай активную категорию.', 'error'); return; }
     const values = item || {};
     openDialog(item ? 'Изменить товар' : 'Новый товар', `
+      ${item ? `<input type="hidden" name="revision" value="${escapeHtml(item.revision)}">` : ''}
       <input type="hidden" name="entity" value="product"><input type="hidden" name="id" value="${escapeHtml(values.id || '')}">
       <div class="admin-form-grid">
         <label class="field-label admin-field-wide">Название<input name="name" maxlength="200" required value="${escapeHtml(values.name || '')}"></label>
         <label class="field-label">Категория<select name="category_id" required>${categories.map((category) => `<option value="${escapeHtml(category.id)}" ${String(category.id) === String(values.category_id || categories[0].id) ? 'selected' : ''}>${escapeHtml(category.name)}</option>`).join('')}</select></label>
         <label class="field-label">Артикул<input name="sku" maxlength="120" value="${escapeHtml(values.sku || '')}" placeholder="Создадим автоматически"></label>
-        <label class="field-label">Цена, ₸<input name="price" type="number" min="0.01" step="0.01" required value="${escapeHtml(values.price ?? '')}"></label>
+        <label class="field-label">Цена, ₸<input name="price" type="number" max="99999999.99" min="0.01" step="0.01" required value="${escapeHtml(values.price ?? '')}"></label>
         <label class="field-label">Остаток<input name="stock_quantity" type="number" min="0" step="1" required value="${escapeHtml(values.stock_quantity ?? 0)}"></label>
         <label class="field-label">Для питомца<select name="target_species"><option value="all" ${values.target_species === 'all' || !values.target_species ? 'selected' : ''}>Все питомцы</option><option value="dog" ${values.target_species === 'dog' ? 'selected' : ''}>Собаки</option><option value="cat" ${values.target_species === 'cat' ? 'selected' : ''}>Кошки</option></select></label>
         <label class="field-label">Минимальный возраст, мес.<input name="min_age_months" type="number" min="0" step="1" value="${escapeHtml(values.min_age_months ?? '')}"></label>
         <label class="field-label">Максимальный возраст, мес.<input name="max_age_months" type="number" min="0" step="1" value="${escapeHtml(values.max_age_months ?? '')}"></label>
         <label class="field-label admin-field-wide">Фото — URL или локальный путь<input name="image_url" maxlength="1000" value="${escapeHtml(values.image_url || '')}" placeholder="assets/products/photo.jpg"></label>
-        <label class="field-label admin-field-wide">Описание<textarea name="description" rows="3" maxlength="5000">${escapeHtml(values.description || '')}</textarea></label>
+        <label class="field-label admin-field-wide">Краткое описание для каталога<textarea name="short_description" rows="2" maxlength="300">${escapeHtml(values.short_description || '')}</textarea></label>
+        <label class="field-label admin-field-wide">Подробное описание<textarea name="description" rows="3" maxlength="5000">${escapeHtml(values.description || '')}</textarea></label>
         <label class="admin-check admin-field-wide"><input name="is_active" type="checkbox" ${values.is_active === false ? '' : 'checked'}> Показывать товар в каталоге</label>
       </div>`);
   }
@@ -242,9 +257,9 @@
     const values = item || {};
     openDialog(item ? 'Изменить категорию' : 'Новая категория', `
       <input type="hidden" name="entity" value="category"><input type="hidden" name="id" value="${escapeHtml(values.id || '')}">
-      <div class="admin-form-grid"><label class="field-label admin-field-wide">Название<input name="name" maxlength="50" required value="${escapeHtml(values.name || '')}"></label>
+      <div class="admin-form-grid"><label class="field-label admin-field-wide">Название<input name="name" maxlength="120" required value="${escapeHtml(values.name || '')}"></label>
       <label class="field-label admin-field-wide">Описание<textarea name="description" rows="3" maxlength="2000">${escapeHtml(values.description || '')}</textarea></label>
-      <label class="field-label admin-field-wide">Slug<input name="slug" maxlength="120" value="${escapeHtml(values.slug || '')}" placeholder="Создадим автоматически"></label>
+      <label class="field-label admin-field-wide">Адрес категории латиницей<input name="slug" maxlength="80" value="${escapeHtml(values.slug || '')}" placeholder="Создадим автоматически"></label>
       <label class="admin-check admin-field-wide"><input name="is_active" type="checkbox" ${values.is_active === false ? '' : 'checked'}> Показывать категорию и товары в каталоге</label></div>`);
   }
 
@@ -258,7 +273,6 @@
     delete payload.id;
     payload.is_active = values.get('is_active') === 'on';
     if (entity === 'product') {
-      payload.category_id = Number(payload.category_id);
       payload.price = Number(payload.price);
       payload.stock_quantity = Number(payload.stock_quantity);
       payload.target_species = payload.target_species || 'all';
@@ -267,13 +281,25 @@
     } else if (!payload.slug) delete payload.slug;
     const route = entity === 'product' ? '/admin/products' : '/admin/categories';
     const url = id ? `${route}/${encodeURIComponent(id)}` : route;
+    const button = $('button[type="submit"]', form);
+    if (button.disabled) return;
+    const errorBox = $('#save-error');
+    errorBox.textContent = '';
+    button.disabled = true;
     try {
       await api(url, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
-      dialog.close();
+      if (form.contains(button)) dialog.close();
       notify(entity === 'product' ? 'Товар сохранён.' : 'Категория сохранена.', 'success');
       if (entity === 'category') await loadCategories();
       await Promise.all([loadSection(state.activeSection), loadOverview()]);
-    } catch (error) { handleError(error); }
+    } catch (error) {
+      if (!dialog.open || [401,403].includes(error.status)) handleError(error);
+      else {
+        errorBox.textContent = error.message;
+        errorBox.scrollIntoView({block:'nearest'});
+        if (error.status === 409) await loadSection();
+      }
+    } finally { button.disabled = false; }
   });
 
   form.addEventListener('click', (event) => {
@@ -302,8 +328,9 @@
     if (editCategory) { categoryForm(state.categories.find((item) => String(item.id) === editCategory.dataset.categoryEdit)); return; }
     const toggleProduct = event.target.closest('[data-product-toggle]');
     if (toggleProduct) {
-      try { await api(`/admin/products/${encodeURIComponent(toggleProduct.dataset.productToggle)}`, { method: 'PATCH', body: JSON.stringify({ is_active: toggleProduct.dataset.active !== 'true' }) }); notify('Видимость товара обновлена.', 'success'); await Promise.all([loadProducts(), loadOverview()]); }
-      catch (error) { handleError(error); }
+      toggleProduct.disabled = true;
+      try { await api(`/admin/products/${encodeURIComponent(toggleProduct.dataset.productToggle)}`, { method: 'PATCH', body: JSON.stringify({ revision:toggleProduct.dataset.revision, is_active: toggleProduct.dataset.active !== 'true' }) }); notify('Видимость товара обновлена.', 'success'); await Promise.all([loadProducts(), loadOverview()]); }
+      catch (error) { handleError(error); await loadProducts().catch(handleError); }
       return;
     }
     const toggleCategory = event.target.closest('[data-category-toggle]');
@@ -320,10 +347,12 @@
     if (input.id === 'orders-status') { state.orders.status = input.value; state.orders.offset = 0; loadOrders().catch(handleError); }
     if (input.id === 'users-role') { state.users.role = input.value; state.users.offset = 0; loadUsers().catch(handleError); }
     if (input.matches('[data-order-status]')) {
+      input.disabled = true;
       try { await api(`/admin/orders/${encodeURIComponent(input.dataset.orderStatus)}/status`, { method: 'PATCH', body: JSON.stringify({ status: input.value }) }); notify('Статус заказа обновлён.', 'success'); await Promise.all([loadOrders(), loadOverview()]); }
       catch (error) { handleError(error); await loadOrders().catch(() => {}); }
     }
     if (input.matches('[data-user-role]')) {
+      input.disabled = true;
       try { await api(`/admin/users/${encodeURIComponent(input.dataset.userRole)}/role`, { method: 'PATCH', body: JSON.stringify({ role: input.value }) }); notify('Роль пользователя обновлена.', 'success'); await Promise.all([loadUsers(), loadOverview()]); }
       catch (error) { handleError(error); await loadUsers().catch(() => {}); }
     }
@@ -331,11 +360,11 @@
 
   ['products-search', 'orders-search', 'users-search'].forEach((id) => {
     $('#' + id).addEventListener('input', (event) => {
-      clearTimeout(searchTimer);
       const key = id.startsWith('products') ? 'products' : id.startsWith('orders') ? 'orders' : 'users';
       state[key].q = event.target.value.trim();
       state[key].offset = 0;
-      searchTimer = setTimeout(() => loadSection(key), 280);
+      clearTimeout(timers[key]);
+      timers[key] = setTimeout(() => loadSection(key), 280);
     });
   });
 
@@ -345,9 +374,9 @@
       location.href = 'index.html#account';
     } catch (error) { handleError(error); }
   });
-  api('/profile').then(result => {
+  api('/auth/session').then(result => {
     user = result.user;
-    if (user.role !== 'admin') return showGate('Войдите с правами администратора.');
+    if (user?.role !== 'admin') return showGate('Войдите с правами администратора.');
     gate.hidden = true;
     workspace.hidden = false;
     $('#admin-user').textContent = user.full_name;

@@ -1,28 +1,35 @@
-# Animal Care: release verification
+# Проверка релиза Animal Care
 
-Release verification ran locally against PostgreSQL 17.12, the project's Express API, and the static preview at port 5501. Temporary smoke-test accounts and orders were removed after each run; the seeded catalog was restored to 10 products and 4 categories.
+## Как повторить
 
-| Area | Check | Result |
-| --- | --- | --- |
-| Build | `npm run build` checks backend/frontend JavaScript syntax and required files | Passed |
-| Database | Fresh database bootstrap, repeat startup, schema/table creation | Passed; second startup preserved existing stock |
-| Seed | Catalog loaded without duplicates | Passed; 10 products, 4 categories |
-| Media | Request every seeded product image from the preview server | Passed; all 10 returned HTTP 200 |
-| Catalog | `GET /api/categories`, product listing, and category filter | Passed |
-| Registration | Register, login, reject invalid password | Passed |
-| Pet profiles | Create and read a user's pet | Passed |
-| Cart | Add product, change quantity, remove product | Passed |
-| Stock | Reject add-to-cart for a product with zero stock | Passed; API returned 409 |
-| Checkout | Reject empty cart; create an order, show order history, empty converted cart | Passed |
-| Admin access | Anonymous request returned 401; customer request returned 403 | Passed |
-| Admin catalog | Read admin lists; create and update a category and product | Passed |
-| Admin orders | Change order from `pending` to `confirmed` | Passed |
-| CORS | Request from the allowed local frontend origin | Passed |
-| Preview files | Store, admin page, JavaScript, CSS, logo, and product images | Passed; HTTP 200 |
+Для проверки использовались Node.js 24, PostgreSQL 17 и Express. В корне проекта установите зависимости командой `npm --prefix backend ci`. Создайте отдельную пустую локальную базу `animal_care_test`. У тестовой роли должно быть право создавать схемы. Пример для PowerShell с локальной аутентификацией PostgreSQL
 
-## Not verified in this environment
+```powershell
+$env:TEST_DATABASE_URL = 'postgresql://localhost:5432/animal_care_test'
+npm.cmd run build
+npm.cmd test
+```
 
-- Pixel-by-pixel review and browser-console capture were unavailable because no controllable browser surface was attached to this chat. The HTML, scripts, styles, routes, and image responses were checked over HTTP.
-- The deployed Render service has not been created: this workspace has no Render account/API credential. `render.yaml` is ready for a one-time Blueprint connection by a repository owner.
-- Final checks must be repeated against the deployed URL after Render finishes provisioning. The free preview database is temporary; see `README.md` before using it for more than a short demonstration.
-- Online payment, real SOS delivery, AI food-label analysis, AR/3D, Mystery Box, health calendar, and loyalty points are outside the current implementation.
+Если PostgreSQL требует логин и пароль, укажите данные тестовой роли в переменной окружения только на время проверки. Скрипт `backend/scripts/shop.test.js` принимает локальный адрес без параметров, создаёт уникальную схему и удаляет её по завершении. Рабочий адрес Neon для тестов не нужен.
+
+## Результаты аудита
+
+| Приоритет | Риск | Исправление и проверка |
+|---|---|---|
+| Критический | Корзина и заказ блокировали строки в разном порядке. При нагрузке ответ запрашивал второе подключение к базе. | `backend/cart.js` блокирует сначала корзину. 12 параллельных добавлений дали 12 единиц. Из двух заказов последней единицы прошёл один. |
+| Критический | Старая форма администратора могла восстановить уже проданный остаток. | `backend/server.js` и `frontend/admin.js` сверяют версию товара. Устаревшая форма получает 409. Повторная отмена заказа возвращает запас один раз. |
+| Высокий | При изменении цены покупатель мог увидеть другую сумму в заказе. | `frontend/app.js` передаёт версию корзины. Сервер проверяет состав и цену до списания, при изменении запрашивает повторное подтверждение. |
+| Высокий | Недоступная позиция, просроченный вход, ошибочный ответ каталога и двойная отправка формы. | Клиент блокирует недоступные действия, предлагает повторить запрос, очищает данные при выходе. Гостевой вход проверяется через `/api/auth/session`. |
+| Высокий | Изменение товара не обновляло краткое описание. Поиск по номеру заказа не работал. | В форме есть оба описания. Номер учитывается в выдаче и счётчике заказов. |
+| Средний | Возраст питомца игнорировался, а нулевые остатки нельзя было скрыть. | Добавлены фильтры по возрасту в месяцах и наличию. Учитываются обе границы рекомендации. |
+| Средний | Каталог и инструкции расходились. | В тестовой базе 40 позиций, 6 категорий и 40 локальных фотографий. Все 6 запросов из `database/queries.sql` выполняются. |
+
+## Перед показом
+
+- [ ] Открыть магазин заранее. Сверить `/api/health` с последним коммитом `main`.
+- [ ] Проверить меню и карточки на телефоне и компьютере. В каталоге применить возраст, цену, категорию, наличие и сбросить фильтры.
+- [ ] На тестовой базе пройти регистрацию, изменение профиля, добавление питомца, избранное, корзину, заказ и историю.
+- [ ] Проверить смену статуса и скрытие товара с правами администратора. Из обычного аккаунта эти операции должны быть недоступны.
+- [ ] Перед изменениями облачной БД проверить резервную копию и возможность восстановления.
+
+Локальная проверка форм выполнялась в программной модели DOM с настоящим API. Она не проверяет геометрию экрана. Контрольные заказы и пользователей в рабочей базе для аудита не создавали. Тесты не подтверждают доступность облачных сервисов в будущем и не заменяют нагрузочное тестирование.

@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..', '..');
 const scripts = [
   ...fs.readdirSync(path.join(root, 'backend')).filter(name => name.endsWith('.js')).map(name => 'backend/' + name),
-  'backend/scripts/bootstrap-db.js',
+  ...fs.readdirSync(__dirname).filter(name => name.endsWith('.js')).map(name => 'backend/scripts/' + name),
   'frontend/app.js',
   'frontend/admin.js'
 ];
@@ -32,8 +32,8 @@ for (const relativePath of [...scripts, ...requiredFiles]) {
 const seedPath = path.join(root, 'database', 'seed.sql');
 const seed = fs.existsSync(seedPath) ? fs.readFileSync(seedPath, 'utf8') : '';
 const images = [...new Set(seed.match(/assets\/products\/[^']+/g) || [])];
-if (images.length < 16 || seed.includes("NULL::text")) {
-  console.error(`Build check failed: expected at least 16 product image paths in seed.sql, found ${images.length}.`);
+if (images.length < 40) {
+  console.error(`Build check failed: expected at least 40 product image paths in seed.sql, found ${images.length}.`);
   process.exitCode = 1;
 }
 for (const image of images) {
@@ -43,5 +43,14 @@ for (const image of images) {
   }
 }
 
+for (const file of requiredFiles) {
+  const content = fs.readFileSync(path.join(root, file), 'utf8');
+  for (const [,ref] of content.matchAll(/(?:src=|href=|url\()["']?([^"')#?\s>]+)/g)) {
+    if (!/^(?:https?:|data:)/.test(ref) && !fs.existsSync(path.join(root, 'frontend', ref))) {
+      console.error('Missing local file:', file, ref);
+      process.exitCode = 1;
+    }
+  }
+}
 if (process.exitCode) process.exit(process.exitCode);
 console.log(`Build checks passed: ${scripts.length} JavaScript files, ${requiredFiles.length} page assets, ${images.length} product images.`);

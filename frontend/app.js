@@ -12,10 +12,22 @@
   const number = (value) => Number(value) || 0;
   const money = (value) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(number(value))} ₸`;
 
-  let token = false;
+  let signedIn = false;
+  let sessionVersion = 0;
+  let catalogError = false;
+  let productsRequestId = 0;
+  let detailRequestId = 0;
+  let accountRequestId = 0;
+  let cartRequestId = 0;
+  let cartBusy = false;
+  let pendingCategory = '';
+  let pendingPet = false;
+  let savedUnavailable = false;
+  let appliedPet = '';
   let user = {};
   let favorites = new Set();
-  let activePetId = localStorage.getItem(KEYS.pet) || '';
+  let activePetId = '';
+  try { activePetId = localStorage.getItem(KEYS.pet) || ''; } catch { /* Private browsing */ }
   let products = [];
   let categories = null;
   let productsLoaded = false;
@@ -24,22 +36,31 @@
   let toastTimer;
   let searchTimer;
 
-  function readJson(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+  function remember(key, value) {
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch { /* The server retains the profile when storage is unavailable. */ }
   }
 
   async function api(path, options = {}) {
     let response;
     try {
       response = await fetch(`${API}${path}`, {
-        ...options, credentials: 'include', signal: AbortSignal.timeout(15000),
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+        ...options, credentials: 'include', signal: AbortSignal.timeout(30000),
+        headers: options.body ? { 'Content-Type': 'application/json' } : {}
       });
     } catch {
-      throw new Error('Не удаётся подключиться к API. Проверь, что сервер Animal Care запущен.');
+      throw new Error('Не удалось связаться с магазином. Проверь интернет и повтори попытку.');
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || 'Не удалось выполнить запрос.');
+    if (response.status === 204) return {};
+    const data = await response.json().catch(() => null);
+    if (response.status === 401 && signedIn && !path.startsWith('/auth/')) signOut(false);
+    if (!response.ok || !data) {
+      const error = new Error(data?.error?.message || 'Сервис временно недоступен. Повтори попытку.');
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
 
@@ -52,9 +73,17 @@
   }
 
   function navigate(route, updateHash = true) {
-    const [page, id] = String(route || 'home').replace(/^#/, '').split('/');
-    const target = $(`#${CSS.escape(page)}`);
-    if (!target || !target.classList.contains('view')) return;
+    const [name, id] = String(route || 'home').replace(/^#/, '').split('/');
+    const page = name === 'profile' ? 'account' : name;
+    const target = document.getElementById(page);
+    if (!target?.classList.contains('view') || (page === 'product' && !/^[1-9]\d*$/.test(id || ''))) {
+      history.replaceState(null, '', '#home');
+      return navigate('home', false);
+    }
+    if (page !== 'account') pendingPet = false;
+    detailRequestId++;
+    $('#mobile-menu').setAttribute('aria-expanded', 'false');
+    $('#mobile-menu').setAttribute('aria-label', 'Открыть меню');
     $$('.view').forEach((view) => view.classList.toggle('is-active', view === target));
     $$('[data-nav]').forEach((link) => link.classList.toggle('is-active', link.dataset.nav === page));
     $('.main-nav').classList.remove('is-open');
@@ -62,30 +91,20 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (page === 'catalog') renderCatalog();
     if (page === 'cart') refreshCart();
-    if (page === 'account') loadAccount();
-    if (page === 'product' && id) loadProduct(decodeURIComponent(id));
+    if (page === 'account') {
+      showPane(id || 'info');
+      loadAccount();
+    }
+    if (page === 'product') loadProduct(id);
   }
 
   function imageFor(product) {
-    const text = `${product.name || ''} ${product.category_name || ''} ${product.category_slug || ''}`.toLocaleLowerCase('ru');
-    // Prefer the product's own local seed image, but replace the old generic
-    // placeholders for the two products assigned to Ulzhan.
-    if (/шампун/.test(text) && (!product.image_url || /icon-(?:hamster|bone|store)\.png$/i.test(product.image_url))) {
-      return 'assets/products/hypoallergenic-shampoo.jpg';
-    }
-    if (/мис|миска|bowl/.test(text) && (!product.image_url || /icon-(?:hamster|bone|store)\.png$/i.test(product.image_url))) {
-      return 'assets/products/double-bowls-stand.jpg';
-    }
-    if (product.image_url) return escapeHtml(product.image_url);
-    if (/игруш|мяч|игра|toy/.test(text)) return 'assets/icon-ball.png';
-    if (/уход|гиги|аптек|care/.test(text)) return 'assets/icon-hamster.png';
-    if (/мис|аксессуар/.test(text)) return 'assets/icon-store.png';
-    return 'assets/icon-bone.png';
+    const src = product.image_url || '';
+    return /^(?:\/?assets\/|https:\/\/)/i.test(src) ? escapeHtml(src) : 'assets/icon-bone.png';
   }
 
   function categoryLabel(product) {
-    const labels = { food: 'Корм и лакомства', toys: 'Игрушки', care: 'Уход', accessorie: 'Аксессуары', accessories: 'Аксессуары' };
-    return labels[String(product.category_slug || '').toLocaleLowerCase('ru')] || product.category_name || 'Товары для питомцев';
+    return product.category_name || 'Товары для питомцев';
   }
 
   function orderStatusLabel(status) {
@@ -97,21 +116,27 @@
     const image = imageFor(product);
     return `<article class="product-card">
       <button class="product-visual" type="button" data-open-product="${escapeHtml(product.id)}" aria-label="Подробнее: ${escapeHtml(product.name)}"><span class="product-badge">${available ? 'В наличии' : 'Нет в наличии'}</span><img src="${image}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png" loading="lazy"></button>
-      <div class="product-info"><div class="product-meta">${escapeHtml(categoryLabel(product))} · ${product.target_species === 'cat' ? 'Для кошек' : product.target_species === 'dog' ? 'Для собак' : 'Для всех'}</div><h3 class="product-name">${escapeHtml(product.name)}</h3><p class="product-desc">${escapeHtml(product.short_description || product.description || '')}</p>
+      <div class="product-info"><div class="product-meta">${escapeHtml(categoryLabel(product))} · ${product.target_species === 'cat' ? 'Для кошек' : product.target_species === 'dog' ? 'Для собак' : 'Для всех'}</div><h3 class="product-name"><button type="button" data-open-product="${escapeHtml(product.id)}">${escapeHtml(product.name)}</button></h3><p class="product-desc">${escapeHtml(product.short_description || product.description || '')}</p>
       <div class="product-foot"><b class="product-price">${money(product.price)}</b><button class="quick-add" type="button" data-add-product="${escapeHtml(product.id)}" ${available ? '' : 'disabled'}>${available ? 'В корзину' : 'Нет в наличии'}</button></div><p class="stock-note">${available ? `Остаток: ${number(product.stock_quantity)} шт.` : 'Сейчас нет в наличии'}</p>
       <button class="fav" type="button" data-fav="${escapeHtml(product.id)}">${favLabel(String(product.id))}</button></div>
     </article>`;
   }
 
   async function loadProducts() {
-    $('#home-products').innerHTML = '<p class="loading-state">Загружаем товары из каталога…</p>';
+    const requestId = ++productsRequestId;
+    catalogError = false;
+    productsLoaded = false;
+    $('#catalog-error').classList.add('hide');
+    $('#home-products').innerHTML = '<p class="loading-state">Загружаем товары…</p>';
+    renderCatalog();
     try {
       const productsRequest = (async () => {
         const allProducts = [];
         let offset = 0;
         while (true) {
           const data = await api(`/products?limit=100&offset=${offset}`);
-          const page = Array.isArray(data.items) ? data.items : [];
+          if (!Array.isArray(data.items)) throw new Error('Не удалось прочитать каталог.');
+          const page = data.items;
           allProducts.push(...page);
           if (page.length < 100) break;
           offset += page.length;
@@ -119,6 +144,7 @@
         return allProducts;
       })();
       const [productsResult, categoriesResult] = await Promise.allSettled([productsRequest, api('/categories')]);
+      if (requestId !== productsRequestId) return;
       if (productsResult.status === 'rejected') throw productsResult.reason;
       products = productsResult.value;
       categories = categoriesResult.status === 'fulfilled' && Array.isArray(categoriesResult.value.items)
@@ -133,9 +159,12 @@
       renderCategoryOptions();
       renderHomeProducts();
       renderCatalog();
+      renderFavorites();
     } catch (error) {
+      if (requestId !== productsRequestId) return;
       products = [];
-      productsLoaded = true;
+      catalogError = true;
+      $('[data-pane="favorites"]').innerHTML = '<p>Каталог временно недоступен.</p>';
       $('#home-products').innerHTML = `<div class="error-state" role="alert"><h2>Каталог временно недоступен</h2><p>${escapeHtml(error.message)}</p><button class="button button-primary retry-products" type="button" data-retry-products>Повторить загрузку</button></div>`;
       $('#catalog-products').innerHTML = '';
       $('#catalog-count').textContent = 'Не удалось загрузить каталог';
@@ -159,17 +188,25 @@
         const count = Number.isFinite(category.count) ? ` (${category.count})` : '';
         return `<option value="${escapeHtml(category.slug)}">${escapeHtml(label + count)}</option>`;
       }).join('');
-    select.value = options.some((category) => category.slug === selected) ? selected : '';
+    const slug = pendingCategory || selected;
+    select.value = options.some(category => category.slug === slug) ? slug : '';
+    pendingCategory = '';
   }
 
   function filteredProducts() {
-    const query = $('#catalog-query').value.trim().toLocaleLowerCase('ru');
+    const query = $('#catalog-query').value.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
     const species = $('#catalog-species').value;
     const category = $('#catalog-category').value;
     const minimum = $('#price-min').value ? number($('#price-min').value) : 0;
     const maximum = $('#price-max').value ? number($('#price-max').value) : Infinity;
+    const age = $('#catalog-age').valueAsNumber;
+    const onlyInStock = $('#catalog-stock').checked;
     const result = products.filter((product) => {
-      const text = `${product.name || ''} ${product.description || ''} ${product.category_name || ''}`.toLocaleLowerCase('ru');
+      if (onlyInStock && !number(product.stock_quantity)) return false;
+      if (Number.isFinite(age) && (age < product.min_age_months ||
+          (product.max_age_months != null && age > product.max_age_months))) return false;
+      const text = [product.name, product.short_description, product.description, product.category_name]
+        .join(' ').toLocaleLowerCase('ru').replaceAll('ё', 'е');
       const target = product.target_species || 'all';
       return (!query || text.includes(query)) && (!species || target === species || target === 'all') &&
         (!category || product.category_slug === category) && number(product.price) >= minimum && number(product.price) <= maximum;
@@ -185,13 +222,25 @@
     const available = products.filter((product) => number(product.stock_quantity) > 0).slice(0, 4);
     $('#home-products').innerHTML = available.length
       ? available.map(productCard).join('')
-      : '<div class="empty-state"><span class="empty-icon">♡</span><h2>Каталог пока пополняется</h2><p>Здесь появятся товары, как только команда добавит их в базу проекта.</p></div>';
+      : '<div class="empty-state"><h2>Сейчас нет товаров в наличии</h2><p>Загляни за новинками позже.</p></div>';
   }
 
   function renderCatalog() {
+    if (catalogError) return;
     if (!productsLoaded) {
       $('#catalog-count').textContent = 'Загружаем каталог…';
       $('#catalog-products').innerHTML = '<p class="loading-state">Загружаем товары…</p>';
+      $('#catalog-empty').classList.add('hide');
+      return;
+    }
+    const invalid = $$('.filter-panel input[type="number"]').find(field => !field.validity.valid);
+    const reversed = $('#price-min').valueAsNumber > $('#price-max').valueAsNumber;
+    const warning = invalid ? 'Проверь возраст и цены. Значения должны быть неотрицательными.'
+      : reversed ? 'Цена «от» не должна превышать цену «до».' : '';
+    $('#filter-message').textContent = warning;
+    if (warning) {
+      $('#catalog-count').textContent = warning;
+      $('#catalog-products').replaceChildren();
       $('#catalog-empty').classList.add('hide');
       return;
     }
@@ -202,43 +251,95 @@
     $('#catalog-empty h2').textContent = products.length ? 'Ничего не найдено' : 'Каталог пока пополняется';
     $('#catalog-empty p').textContent = products.length
       ? 'Попробуй изменить условия поиска или сбросить фильтры.'
-      : 'Товары появятся здесь после добавления в базу проекта.';
+      : 'Загляни за новинками позже.';
     $('#catalog-error').classList.add('hide');
   }
 
   async function loadProduct(id) {
+    const requestId = ++detailRequestId;
     const root = $('#product-detail');
     root.innerHTML = '<p class="loading-state">Загружаем товар…</p>';
     try {
       const data = await api(`/products/${encodeURIComponent(id)}`);
+      if (requestId !== detailRequestId) return;
       const product = data.item;
       if (!product) throw new Error('Товар не найден.');
       const inStock = number(product.stock_quantity) > 0;
-      root.innerHTML = `<div class="detail-visual"><img src="${imageFor(product)}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png"></div><div class="detail-info"><span class="eyebrow">${escapeHtml(categoryLabel(product))}</span><h1 id="product-title">${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description || 'Описание товара не указано.')}</p><p class="detail-stock">${inStock ? `В наличии · ${number(product.stock_quantity)} шт.` : 'Товара сейчас нет в наличии'}</p><div class="detail-buy"><b class="product-price">${money(product.price)}</b><button class="button button-primary" type="button" data-add-product="${escapeHtml(product.id)}" ${inStock ? '' : 'disabled'}>${inStock ? 'Добавить в корзину' : 'Нет в наличии'}</button></div></div>`;
+      const age = product.max_age_months != null ? `${product.min_age_months}–${product.max_age_months} мес.`
+        : product.min_age_months ? `от ${product.min_age_months} мес.` : 'любой возраст';
+      const species = { cat: 'Для кошек', dog: 'Для собак', all: 'Для кошек и собак' };
+      root.innerHTML = `<div class="detail-visual"><img src="${imageFor(product)}" alt="${escapeHtml(product.name)}" data-fallback-image="assets/icon-bone.png"></div>
+        <div class="detail-info"><span class="eyebrow">${escapeHtml(categoryLabel(product))}</span>
+        <h1 id="product-title">${escapeHtml(product.name)}</h1>
+        <b>${species[product.target_species]} · ${escapeHtml(age)}</b>
+        <p>${escapeHtml(product.description || product.short_description || '')}</p>
+        <p class="detail-stock">${inStock ? `В наличии · ${number(product.stock_quantity)} шт.` : 'Товара сейчас нет в наличии'}</p>
+        <div class="detail-buy"><b class="product-price">${money(product.price)}</b>
+          <button class="button button-primary" type="button" data-add-product="${escapeHtml(id)}" ${inStock ? '' : 'disabled'}>${inStock ? 'Добавить в корзину' : 'Нет в наличии'}</button>
+        </div><button type="button" class="fav" data-fav="${escapeHtml(id)}">${favLabel(id)}</button></div>`;
     } catch (error) {
+      if (requestId !== detailRequestId) return;
       root.innerHTML = `<div class="error-state"><h2>Не удалось открыть товар</h2><p>${escapeHtml(error.message)}</p></div>`;
     }
   }
 
-  async function addToCart(id) {
-    if (!token) {
+  async function addToCart(id, button) {
+    if (!signedIn) {
       toast('Войди или зарегистрируйся, чтобы сохранить корзину.');
       navigate('account');
       return;
     }
+    if (cartBusy) return;
+    button.disabled = true;
     try {
-      await api('/cart/items', { method: 'POST', body: JSON.stringify({ product_id: Number(id), quantity: 1 }) });
+      await updateCart('/cart/items', 'POST', {product_id: id, quantity: 1});
       toast('Товар добавлен в корзину.', 'success');
-      await refreshCart();
     } catch (error) { toast(error.message, 'error'); }
+    finally { button.disabled = false; }
   }
 
   function updateCartBadge() {
     $('#cart-badge').textContent = String((cart.items || []).reduce((sum, item) => sum + number(item.quantity), 0));
   }
 
+  function canOrder() {
+    return signedIn && cart.items.length > 0 && cart.items.every(item =>
+      item.available && item.quantity <= item.stock_quantity);
+  }
+
+  function displayCart(value) {
+    cart = value;
+    updateCartBadge();
+    renderCart();
+    if (cart.items.length) {
+      $('#checkout-message').textContent = '';
+      $('#checkout-message').className = 'form-message';
+    }
+  }
+
+  async function updateCart(path, method, data) {
+    cartBusy = true;
+    const requestId = ++cartRequestId;
+    $('#checkout-submit').disabled = true;
+    try {
+      const result = await api(path, { method, body: JSON.stringify(data) });
+      if (requestId === cartRequestId) displayCart(result.cart);
+    } catch (error) {
+      if (error.status === 409 || error.status === 404) loadProducts();
+      cartBusy = false;
+      await refreshCart();
+      throw error;
+    } finally {
+      cartBusy = false;
+      $('#checkout-submit').disabled = !canOrder();
+    }
+  }
+
   async function refreshCart() {
-    if (!token) {
+    if (cartBusy && signedIn) return;
+    const requestId = ++cartRequestId;
+    $('#checkout-submit').disabled = true;
+    if (!signedIn) {
       cart = { items: [], total_amount: 0 };
       updateCartBadge();
       $('#cart-content').innerHTML = '<div class="empty-state"><h2>Корзина связана с аккаунтом</h2><p>Войди или создай аккаунт, чтобы добавить товары и оформить заказ.</p><button class="button button-primary" type="button" data-route="account">Перейти ко входу</button></div>';
@@ -247,63 +348,94 @@
     }
     try {
       const data = await api('/cart');
-      cart = data.cart || { items: [], total_amount: 0 };
-      updateCartBadge();
-      renderCart();
-      if (cart.items.length) {
-        const message = $('#checkout-message');
-        if (!message.classList.contains('success')) {
-          message.textContent = '';
-          message.className = 'form-message';
-        }
-      }
+      if (requestId === cartRequestId) displayCart(data.cart);
     } catch (error) {
+      if (requestId !== cartRequestId) return;
       cart = { items: [], total_amount: 0 };
       updateCartBadge();
-      $('#cart-content').innerHTML = `<div class="error-state"><h2>Не удалось загрузить корзину</h2><p>${escapeHtml(error.message)}</p></div>`;
+      $('#cart-total').textContent = money(0);
+      $('#cart-content').innerHTML = `<div class="error-state"><h2>Не удалось загрузить корзину</h2><p>${escapeHtml(error.message)}</p><button type="button" class="button button-quiet" data-route="cart">Повторить</button></div>`;
     }
   }
 
   function renderCart() {
     const items = cart.items || [];
-    $('#cart-content').innerHTML = items.length ? items.map((item) => `<article class="cart-line"><img src="${item.image_url ? escapeHtml(item.image_url) : imageFor(item)}" alt="" data-fallback-image="assets/icon-bone.png"><div><h3>${escapeHtml(item.name || item.product_name)}</h3><small>${money(item.price)} за штуку</small><div class="quantity-control"><button type="button" data-cart-delta="-1" data-cart-item="${escapeHtml(item.id)}" aria-label="Уменьшить количество">−</button><b>${number(item.quantity)}</b><button type="button" data-cart-delta="1" data-cart-item="${escapeHtml(item.id)}" aria-label="Увеличить количество">＋</button><button class="remove-item" type="button" data-remove-cart="${escapeHtml(item.id)}">Удалить</button></div></div><b>${money(item.line_total || number(item.price) * number(item.quantity))}</b></article>`).join('')
+    $('#cart-content').innerHTML = items.length ? items.map(item => {
+      const unavailable = !item.available || !item.stock_quantity;
+      const warning = unavailable ? 'Недоступно. Удали позицию для оформления заказа.'
+        : item.quantity > item.stock_quantity ? `Осталось ${item.stock_quantity} шт. Уменьши количество.` : '';
+      return `<article class="cart-line">
+        <img src="${imageFor(item)}" alt="" data-fallback-image="assets/icon-bone.png">
+        <div><h3>${escapeHtml(item.name)}</h3><small>${money(item.price)} за штуку</small>
+        ${warning ? '<p class="stock-warning">' + escapeHtml(warning) + '</p>' : ''}
+        <div class="quantity-control">
+          <button type="button" data-cart-delta="-1" data-cart-item="${escapeHtml(item.id)}" aria-label="Уменьшить количество" ${unavailable ? 'disabled' : ''}>−</button>
+          <b>${number(item.quantity)}</b>
+          <button type="button" data-cart-delta="1" data-cart-item="${escapeHtml(item.id)}" aria-label="Увеличить количество" ${unavailable || item.quantity >= item.stock_quantity ? 'disabled' : ''}>+</button>
+          <button class="remove-item" type="button" data-remove-cart="${escapeHtml(item.id)}">Удалить</button>
+        </div></div><b>${money(item.line_total)}</b></article>`;
+    }).join('')
       : '<div class="empty-state"><span class="empty-icon">▱</span><h2>Корзина пока пуста</h2><p>Выбери товар в каталоге — он появится здесь.</p><button class="button button-primary" type="button" data-route="catalog">Открыть каталог</button></div>';
     $('#cart-total').textContent = money(cart.total_amount);
-    $('#checkout-submit').disabled = items.length === 0;
+    $('#checkout-submit').disabled = !canOrder();
   }
 
   async function changeCartItem(id, delta, remove = false) {
     const item = (cart.items || []).find((line) => String(line.id) === String(id));
-    if (!item) return;
+    if (!item || cartBusy) return;
+    const quantity = Math.min(item.stock_quantity, number(item.quantity) + delta);
+    const path = '/cart/items/' + encodeURIComponent(id);
     try {
-      if (remove || number(item.quantity) + delta < 1) await api(`/cart/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      else await api(`/cart/items/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ quantity: number(item.quantity) + delta }) });
-      await refreshCart();
+      if (remove || quantity < 1) await updateCart(path, 'DELETE');
+      else await updateCart(path, 'PATCH', { quantity });
     } catch (error) { toast(error.message, 'error'); }
   }
 
   async function submitCheckout(event) {
     event.preventDefault();
-    if (!token) { navigate('account'); toast('Войди, чтобы оформить заказ.'); return; }
-    if (!(cart.items || []).length) { toast('Сначала добавь товар в корзину.'); return; }
+    if (!signedIn) { navigate('account'); toast('Войди, чтобы оформить заказ.'); return; }
+    if (!canOrder() || cartBusy || $('#checkout-submit').disabled) return;
+    cartBusy = true;
+    const version = sessionVersion;
+    ++cartRequestId;
     const form = event.currentTarget;
     const button = $('#checkout-submit');
     const message = $('#checkout-message');
     button.disabled = true;
     message.textContent = '';
     try {
-      const data = await api('/orders', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))) });
-      message.className = 'form-message success';
-      message.textContent = `Заказ №${data.order?.id || ''} оформлен и сохранён.`;
+      const details = { ...Object.fromEntries(new FormData(form)), revision: cart.revision };
+      const data = await api('/orders', {method:'POST', body:JSON.stringify(details)});
+      if (version !== sessionVersion) return;
       form.reset();
+      displayCart({items:[],total_amount:0});
+      message.className = 'form-message success';
+      message.textContent = `Заказ №${data.order.id} оформлен. Он появится в истории заказов.`;
+      loadProducts();
+      toast('Заказ оформлен.', 'success');
+    } catch (error) {
+      if (version !== sessionVersion) return;
+      cartBusy = false;
       await refreshCart();
-      loadAccount();
-    } catch (error) { message.textContent = error.message; toast(error.message, 'error'); }
-    finally { button.disabled = (cart.items || []).length === 0; }
+      loadProducts();
+      message.className = 'form-message';
+      message.textContent = error.message;
+      toast(error.message, 'error');
+    } finally {
+      cartBusy = false;
+      button.disabled = !canOrder();
+    }
   }
 
-  async function loadAccount() {
-    if (!token) {
+  function showPane(name) {
+    const active = $$('[data-tab]').find(item => item.dataset.tab === name) || $('[data-tab="info"]');
+    $$('[data-pane]').forEach(el => { el.hidden = el.dataset.pane !== active.dataset.tab; });
+    $$('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el === active)));
+  }
+
+  async function loadAccount(profileData) {
+    const requestId = ++accountRequestId;
+    if (!signedIn) {
       $('#auth-panel').classList.remove('hide');
       $('#account-panel').classList.add('hide');
       $('#active-pet-control').hidden = true;
@@ -311,26 +443,44 @@
       return;
     }
     try {
-      const [ordersData, petsData, profile, saved] = await Promise.all([
-        api('/orders/my'), api('/pets'), api('/profile'), api('/favorites')
+      const sections = await Promise.allSettled([
+        api('/orders/my'), api('/pets'), profileData || api('/profile'), api('/favorites')
       ]);
-      user = profile.user;
-      favorites = new Set(saved.ids);
+      if (requestId !== accountRequestId) return;
+      const [ordersData, petsData, profile, saved] = sections.map(s => s.value);
+      const failed = sections.some(s => s.status === 'rejected');
+      $('#account-retry').hidden = !failed;
+      if (profile?.user) user = profile.user;
+      savedUnavailable = !saved;
+      if (saved) favorites = new Set(saved.ids);
+      for (const field of $('#profile-form').elements) field.disabled = !profile;
       for (const field of $('#profile-form').elements) {
         if (field.name) field.value = user[field.name] || '';
       }
       renderFavorites();
-      pets = Array.isArray(petsData.items) ? petsData.items : [];
+      if (petsData) pets = petsData.items;
       $('#auth-panel').classList.add('hide');
       $('#account-panel').classList.remove('hide');
       $('#admin-entry').classList.toggle('hide', user.role !== 'admin');
       $('#account-user').innerHTML = `${user.avatar_url ? '<img class="avatar" alt="Аватар" src="' + escapeHtml(user.avatar_url) + '" data-fallback-image="assets/icon-hamster.png">' : ''}<h2>${escapeHtml(user.full_name || user.email || 'Покупатель')}</h2><p>${escapeHtml(user.email || '')}</p>`;
-      renderPets();
-      const orders = Array.isArray(ordersData.items) ? ordersData.items : [];
-      $('#orders-list').innerHTML = orders.length ? orders.map((order) => `<article class="order-row"><b>Заказ №${escapeHtml(order.id)}</b><span>${money(order.total_amount)}</span><small>Статус: ${escapeHtml(orderStatusLabel(order.status))} · ${escapeHtml(new Date(order.created_at).toLocaleDateString('ru-RU'))}</small></article>`).join('') : '<p class="muted-copy">Заказов пока нет.</p>';
+      if (petsData) renderPets();
+      else $('#pets-list').textContent = 'Не удалось загрузить питомцев.';
+      const fields = $('#checkout-form').elements;
+      fields.recipient_name.value ||= user.full_name || '';
+      fields.recipient_phone.value ||= user.phone || '';
+      const orders = ordersData?.items || [];
+      $('#orders-list').innerHTML = orders.length ? orders.map(order => `
+        <details class="order-row"><summary>Заказ №${escapeHtml(order.id)} · ${orderStatusLabel(order.status)}
+          <b>${money(order.total_amount)}</b><small>${new Date(order.created_at).toLocaleDateString('ru-RU')}</small></summary>
+          <ul>${order.items.map(item => `<li>${escapeHtml(item.product_name)} · ${item.quantity} × ${money(item.unit_price)} = ${money(item.line_total)}</li>`).join('')}</ul>
+          <p>Доставка · ${escapeHtml(order.shipping_address)}</p>
+        </details>`).join('') : '<p class="muted-copy">Заказов пока нет.</p>';
+      if (!ordersData) $('#orders-list').textContent = 'Не удалось загрузить историю заказов.';
+      if (pendingPet) { pendingPet = false; showPane('pets'); openPetDialog(); }
     } catch (error) {
+      if (requestId !== accountRequestId) return;
       toast(error.message, 'error');
-      if (/токен|token|авторизац|войдите/i.test(error.message)) signOut(false);
+      $('#auth-message').textContent = error.message;
     }
   }
 
@@ -339,15 +489,26 @@
     const active = pets.find((pet) => String(pet.id) === String(activePetId));
     $('#active-pet-control').hidden = !active;
     $('#active-pet-name').textContent = active ? active.name : 'Мои питомцы';
-    if (activePetId) localStorage.setItem(KEYS.pet, activePetId); else localStorage.removeItem(KEYS.pet);
+    remember(KEYS.pet, activePetId);
     $('#pets-list').innerHTML = pets.length ? pets.map((pet) => `<article class="pet-row ${String(pet.id) === activePetId ? 'is-active' : ''}"><b>${escapeHtml(pet.name)}</b><small>${pet.species === 'dog' ? 'Собака' : 'Кошка'}${pet.breed ? ` · ${escapeHtml(pet.breed)}` : ''}${pet.weight_kg ? ` · ${escapeHtml(pet.weight_kg)} кг` : ''}</small><button type="button" data-active-pet="${escapeHtml(pet.id)}">${String(pet.id) === activePetId ? 'Выбран для каталога' : 'Выбрать для каталога'}</button></article>`).join('') : '<p class="muted-copy">Питомцев пока нет. Добавь профиль, чтобы он сохранился в аккаунте.</p>';
-    if (active) $('#catalog-species').value = active.species;
+    if (active && activePetId !== appliedPet) {
+      appliedPet = activePetId;
+      $('#catalog-species').value = active.species;
+      let age = '';
+      if (active.birth_date) {
+        const now = new Date();
+        const [y,m,d] = active.birth_date.split('-').map(Number);
+        age = Math.max(0, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m - (now.getDate() < d ? 1 : 0));
+      }
+      $('#catalog-age').value = age;
+    }
     renderCatalog();
   }
 
   function openPetDialog() {
-    if (!token) { toast('Войди в аккаунт, чтобы сохранять питомцев.'); navigate('account'); return; }
+    if (!signedIn) { toast('Войди в аккаунт, чтобы сохранять питомцев.'); navigate('account'); return; }
     $('#pet-form').reset();
+    $('#pet-form [name="birth_date"]').max = new Date().toISOString().slice(0,10);
     $('#pet-message').textContent = '';
     $('#pet-dialog').showModal();
   }
@@ -357,12 +518,17 @@
     const body = Object.fromEntries(new FormData(event.currentTarget));
     if (body.weight_kg) body.weight_kg = Number(body.weight_kg); else delete body.weight_kg;
     Object.keys(body).forEach((key) => { if (body[key] === '') delete body[key]; });
+    const button = $('button[type="submit"]', event.currentTarget);
+    if (button.disabled) return;
+    button.disabled = true;
     try {
-      await api('/pets', { method: 'POST', body: JSON.stringify(body) });
+      const data = await api('/pets', { method: 'POST', body: JSON.stringify(body) });
+      activePetId = String(data.item.id);
       $('#pet-dialog').close();
       await loadAccount();
       toast('Профиль питомца сохранён.', 'success');
     } catch (error) { $('#pet-message').textContent = error.message; }
+    finally { button.disabled = false; }
   }
 
   async function signOut(showMessage = true) {
@@ -370,15 +536,25 @@
       try { await api('/auth/logout', {method:'POST'}); }
       catch (error) { toast(error.message, 'error'); return; }
     }
+    savedUnavailable = false;
     favorites.clear();
     renderFavorites();
-    token = '';
+    signedIn = false;
+    sessionVersion++;
+    accountRequestId++;
+    cartRequestId++;
+    appliedPet = '';
+    pendingPet = false;
+    $('#pet-dialog').close();
+    for (const form of ['#auth-form','#profile-form','#pet-form','#checkout-form']) $(form).reset();
+    for (const panel of ['#account-user','#orders-list','#pets-list','#checkout-message','#auth-message']) $(panel).replaceChildren();
+    $('#reset-filters').click();
     user = {};
     pets = [];
     activePetId = '';
     cart = { items: [], total_amount: 0 };
-    [KEYS.token, KEYS.user, KEYS.pet].forEach((key) => localStorage.removeItem(key));
-    updateCartBadge();
+    Object.values(KEYS).forEach(key => remember(key, ''));
+    refreshCart();
     if (showMessage) toast('Вы вышли из аккаунта.');
     navigate('account');
   }
@@ -393,7 +569,10 @@
     $$('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); navigate(link.dataset.nav); }));
     $('#header-search').addEventListener('submit', (event) => {
       event.preventDefault();
-      $('#catalog-query').value = $('#header-query').value.trim();
+      const query = $('#header-query').value.trim();
+      $('#reset-filters').click();
+      $('#catalog-query').value = query;
+      $('#header-query').value = query;
       navigate('catalog');
       renderCatalog();
     });
@@ -401,8 +580,13 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(renderCatalog, 140);
     });
-    ['catalog-species', 'catalog-category', 'price-min', 'price-max', 'catalog-sort'].forEach((id) => $(`#${id}`).addEventListener('input', renderCatalog));
+    ['catalog-species', 'catalog-age', 'catalog-stock', 'catalog-category', 'price-min', 'price-max', 'catalog-sort']
+      .forEach(id => $('#' + id).addEventListener('input', renderCatalog));
     $('#reset-filters').addEventListener('click', () => {
+      pendingCategory = '';
+      $('#header-query').value = '';
+      $('#catalog-age').value = '';
+      $('#catalog-stock').checked = false;
       $('#catalog-query').value = '';
       $('#catalog-species').value = '';
       $('#catalog-category').value = '';
@@ -417,23 +601,30 @@
       event.currentTarget.textContent = isOpen ? '× Скрыть фильтры' : '☷ Показать фильтры';
       event.currentTarget.setAttribute('aria-expanded', String(isOpen));
     });
-    $('#mobile-menu').addEventListener('click', () => $('.main-nav').classList.toggle('is-open'));
+    $('#mobile-menu').addEventListener('click', event => {
+      const open = $('.main-nav').classList.toggle('is-open');
+      event.currentTarget.setAttribute('aria-expanded', String(open));
+      event.currentTarget.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+    });
     $('#auth-form').addEventListener('submit', async (event) => {
       event.preventDefault();
+      const button = $('button[type="submit"]', event.currentTarget);
+      if (button.disabled) return;
+      button.disabled = true;
       const form = Object.fromEntries(new FormData(event.currentTarget));
       const mode = event.currentTarget.dataset.mode || 'login';
       if (mode === 'login') { delete form.full_name; delete form.phone; }
       $('#auth-message').textContent = '';
       try {
         const data = await api(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(form) });
-        token = true;
-        user = data.user || {};
-
-
-        await loadAccount();
-        await refreshCart();
-        toast(mode === 'login' ? 'Вход выполнен.' : 'Аккаунт создан.', 'success');
+        signedIn = true;
+        sessionVersion++;
+        user = data.user;
+        $('#auth-form').reset();
+        await Promise.all([loadAccount(), refreshCart()]);
+        if (signedIn) toast(mode === 'login' ? 'Вход выполнен.' : 'Аккаунт создан.', 'success');
       } catch (error) { $('#auth-message').textContent = error.message; }
+      finally { button.disabled = false; }
     });
     $$('[data-auth-mode]').forEach((button) => button.addEventListener('click', () => {
       const register = button.dataset.authMode === 'register';
@@ -448,29 +639,39 @@
     $('#add-pet').addEventListener('click', openPetDialog);
     $('#close-pet').addEventListener('click', () => $('#pet-dialog').close());
     $('#pet-form').addEventListener('submit', submitPet);
+    $('#account-retry').addEventListener('click', () => loadAccount());
     $('#sign-out').addEventListener('click', () => signOut());
     $('#checkout-form').addEventListener('submit', submitCheckout);
     document.addEventListener('click', (event) => {
+      if (event.target.closest('[data-new-pet]')) {
+        event.preventDefault();
+        pendingPet = true;
+        navigate('account/pets');
+        return;
+      }
+      const top = event.target.closest('[data-top]');
+      if (top) { event.preventDefault(); window.scrollTo({top:0, behavior:'smooth'}); return; }
       const routeButton = event.target.closest('[data-route]');
       if (routeButton) { navigate(routeButton.dataset.route); return; }
       const speciesButton = event.target.closest('[data-species]');
-      if (speciesButton) { $('#catalog-species').value = speciesButton.dataset.species; navigate('catalog'); renderCatalog(); return; }
+      if (speciesButton) {
+        $('#reset-filters').click();
+        $('#catalog-species').value = speciesButton.dataset.species;
+        navigate('catalog');
+        return;
+      }
       const categoryButton = event.target.closest('[data-category]');
       if (categoryButton) {
-        const shortcut = categoryButton.dataset.category;
-        const matcher = shortcut === 'toys' ? /игруш|игр|toy/i : /уход|гиги|питан|корм|грум|care/i;
-        const category = categories?.find((item) => item.slug === shortcut)?.slug ||
-          products.find((product) => product.category_slug === shortcut || matcher.test(product.category_name || ''))?.category_slug || '';
-        $('#catalog-category').value = category;
+        $('#reset-filters').click();
+        pendingCategory = categoryButton.dataset.category;
+        if (productsLoaded) renderCategoryOptions();
         navigate('catalog');
-        renderCatalog();
-        if (!category) toast('Показываю весь каталог: подходящая категория появится после загрузки товаров.');
         return;
       }
       const openProduct = event.target.closest('[data-open-product]');
       if (openProduct) { navigate(`product/${encodeURIComponent(openProduct.dataset.openProduct)}`); return; }
       const addProduct = event.target.closest('[data-add-product]');
-      if (addProduct) { addToCart(addProduct.dataset.addProduct); return; }
+      if (addProduct) { addToCart(addProduct.dataset.addProduct, addProduct); return; }
       const retryProducts = event.target.closest('[data-retry-products]');
       if (retryProducts) { loadProducts(); return; }
       const delta = event.target.closest('[data-cart-delta]');
@@ -480,19 +681,23 @@
       const petChoice = event.target.closest('[data-active-pet]');
       if (petChoice) {
         activePetId = String(petChoice.dataset.activePet);
-        localStorage.setItem(KEYS.pet, activePetId);
+        appliedPet = '';
         renderPets();
-        toast('Питомец выбран. Каталог отфильтрован по его виду.', 'success');
+        toast('Каталог учитывает вид и возраст питомца.', 'success');
       }
     });
     window.addEventListener('hashchange', () => navigate(location.hash.slice(1), false));
-    window.addEventListener('popstate', () => navigate(location.hash.slice(1), false));
   }
 
   function favLabel(id) {
     return favorites.has(id) ? '♥ Убрать из избранного' : '♡ В избранное';
   }
   function renderFavorites() {
+    if (catalogError) return;
+    if (savedUnavailable) {
+      $('[data-pane="favorites"]').textContent = 'Не удалось загрузить избранное.';
+      return;
+    }
     const list = products.filter(item => favorites.has(String(item.id)));
     $('[data-pane="favorites"]').innerHTML = list.map(productCard).join('') || '<p>В избранном пока нет доступных товаров.</p>';
     $$('[data-fav]').forEach(button => { button.textContent = favLabel(button.dataset.fav); });
@@ -500,17 +705,20 @@
   document.addEventListener('click', async event => {
     const tab = event.target.closest('[data-tab]');
     if (tab) {
-      $$('[data-pane]').forEach(el => { el.hidden = el.dataset.pane !== tab.dataset.tab; });
-      $$('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el === tab)));
+      showPane(tab.dataset.tab);
+      history.replaceState(null, '', '#account/' + tab.dataset.tab);
     }
     const button = event.target.closest('[data-fav]');
     if (!button) return;
-    if (!token) { navigate('account'); return; }
+    if (!signedIn) { navigate('account'); return; }
+    if (savedUnavailable) { toast('Обнови избранное в профиле.'); return; }
+    const version = sessionVersion;
     const id = button.dataset.fav;
     const remove = favorites.has(id);
     button.disabled = true;
     try {
       await api('/favorites/' + id, {method: remove ? 'DELETE' : 'PUT'});
+      if (version !== sessionVersion) return;
       if (remove) favorites.delete(id); else favorites.add(id);
       renderFavorites();
     } catch (error) { toast(error.message, 'error'); }
@@ -526,18 +734,20 @@
       await loadAccount();
       toast('Данные сохранены.', 'success');
     } catch (error) { toast(error.message, 'error'); }
-    finally { button.disabled = false; }
+    finally { button.disabled = $('#profile-form [name=city]').disabled; }
   });
-  $('[data-tab="info"]').click();
+  showPane('info');
   bindEvents();
   navigate(location.hash.slice(1) || 'home', false);
-  loadProducts().then(renderFavorites);
-  localStorage.removeItem(KEYS.token);
-  localStorage.removeItem(KEYS.user);
-  api('/profile').then(data => {
-    token = true;
+  loadProducts();
+  remember(KEYS.token, '');
+  remember(KEYS.user, '');
+  const initialSession = sessionVersion;
+  api('/auth/session').then(data => {
+    if (!data.user || initialSession !== sessionVersion) return;
+    signedIn = true;
     user = data.user;
-    loadAccount();
+    loadAccount(data);
     refreshCart();
-  }).catch(error => { if (!/Войдите|Сессия/i.test(error.message)) toast(error.message, 'error'); });
+  }).catch(error => toast(error.message, 'error'));
 })();

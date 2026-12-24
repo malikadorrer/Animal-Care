@@ -6,6 +6,7 @@ if (process.env.DB_AUTO_SETUP !== 'true') {
   process.exit(0);
 }
 
+if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL before initializing PostgreSQL.');
 const { Pool } = require('pg');
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -21,12 +22,10 @@ function readSql(relativePath) {
 
 async function bootstrap() {
   const client = await pool.connect();
-  let locked = false;
 
   try {
-    await client.query('SELECT pg_advisory_lock($1)', [lockId]);
-    locked = true;
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [lockId]);
     await client.query(readSql('database/schema.sql'));
 
     if (process.env.DB_SEED_CATALOG !== 'false') await client.query(readSql('database/seed.sql'));
@@ -35,7 +34,6 @@ async function bootstrap() {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
-    if (locked) await client.query('SELECT pg_advisory_unlock($1)', [lockId]).catch(() => {});
     client.release();
     await pool.end();
   }
