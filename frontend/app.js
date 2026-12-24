@@ -22,6 +22,7 @@
   let cartBusy = false;
   let pendingCategory = '';
   let pendingPet = false;
+  let pendingAction = null;
   let savedUnavailable = false;
   let appliedPet = '';
   let user = {};
@@ -80,7 +81,10 @@
       history.replaceState(null, '', '#home');
       return navigate('home', false);
     }
-    if (page !== 'account') pendingPet = false;
+    if (page !== 'account') {
+      pendingPet = false;
+      clearPendingAction();
+    }
     detailRequestId++;
     $('#mobile-menu').setAttribute('aria-expanded', 'false');
     $('#mobile-menu').setAttribute('aria-label', 'Открыть меню');
@@ -283,10 +287,53 @@
     }
   }
 
+  function clearPendingAction() {
+    pendingAction = null;
+    $('#pending-action').hidden = true;
+    $('#pending-action p').textContent = '';
+  }
+
+  function requestSignIn(action, id, button) {
+    const name = products.find(p => String(p.id) === id)?.name ||
+      button.closest('.detail-info')?.querySelector('h1')?.textContent;
+    const destination = action === 'cart' ? 'в корзину' : 'в избранное';
+    pendingAction = {action, id};
+    pendingPet = false;
+    $('#pending-action p').textContent = 'После входа добавим ' +
+      (name ? '«' + name + '»' : 'товар') + ' ' + destination + '.';
+    $('#pending-action').hidden = false;
+    navigate('account');
+  }
+
+  async function resumeSelection() {
+    if (!signedIn || !pendingAction) return;
+    const {action, id} = pendingAction;
+    const version = sessionVersion;
+    clearPendingAction();
+    try {
+      if (action === 'cart') {
+        await updateCart('/cart/items', 'POST', {product_id:id, quantity:1});
+        if (version !== sessionVersion) return;
+        navigate('cart');
+        toast('Товар добавлен в корзину.', 'success');
+      } else {
+        await api('/favorites/' + encodeURIComponent(id), {method:'PUT'});
+        if (version !== sessionVersion) return;
+        favorites.add(id);
+        renderFavorites();
+        navigate('account/favorites');
+        toast('Товар в избранном.', 'success');
+      }
+    } catch (error) {
+      if (version !== sessionVersion) return;
+      navigate('product/' + id);
+      toast(error.message, 'error');
+    }
+  }
+
   async function addToCart(id, button) {
     if (!signedIn) {
-      toast('Войди или зарегистрируйся, чтобы сохранить корзину.');
-      navigate('account');
+      requestSignIn('cart', id, button);
       return;
     }
     if (cartBusy) return;
@@ -335,6 +382,11 @@
     }
   }
 
+  function showCheckout(visible) {
+    $('.checkout-panel').hidden = !visible;
+    $('.cart-layout').classList.toggle('cart-empty', !visible);
+  }
+
   async function refreshCart() {
     if (cartBusy && signedIn) return;
     const requestId = ++cartRequestId;
@@ -342,6 +394,7 @@
     if (!signedIn) {
       cart = { items: [], total_amount: 0 };
       updateCartBadge();
+      showCheckout(false);
       $('#cart-content').innerHTML = '<div class="empty-state"><h2>Корзина связана с аккаунтом</h2><p>Войди или создай аккаунт, чтобы добавить товары и оформить заказ.</p><button class="button button-primary" type="button" data-route="account">Перейти ко входу</button></div>';
       $('#cart-total').textContent = money(0);
       return;
@@ -354,12 +407,14 @@
       cart = { items: [], total_amount: 0 };
       updateCartBadge();
       $('#cart-total').textContent = money(0);
+      showCheckout(false);
       $('#cart-content').innerHTML = `<div class="error-state"><h2>Не удалось загрузить корзину</h2><p>${escapeHtml(error.message)}</p><button type="button" class="button button-quiet" data-route="cart">Повторить</button></div>`;
     }
   }
 
   function renderCart() {
     const items = cart.items || [];
+    showCheckout(items.length > 0);
     $('#cart-content').innerHTML = items.length ? items.map(item => {
       const unavailable = !item.available || !item.stock_quantity;
       const warning = unavailable ? 'Недоступно. Удали позицию для оформления заказа.'
@@ -545,7 +600,8 @@
     cartRequestId++;
     appliedPet = '';
     pendingPet = false;
-    $('#pet-dialog').close();
+    clearPendingAction();
+    if ($('#pet-dialog').open) $('#pet-dialog').close();
     for (const form of ['#auth-form','#profile-form','#pet-form','#checkout-form']) $(form).reset();
     for (const panel of ['#account-user','#orders-list','#pets-list','#checkout-message','#auth-message']) $(panel).replaceChildren();
     $('#reset-filters').click();
@@ -601,6 +657,7 @@
       event.currentTarget.textContent = isOpen ? '× Скрыть фильтры' : '☷ Показать фильтры';
       event.currentTarget.setAttribute('aria-expanded', String(isOpen));
     });
+    $('#cancel-action').addEventListener('click', clearPendingAction);
     $('#mobile-menu').addEventListener('click', event => {
       const open = $('.main-nav').classList.toggle('is-open');
       event.currentTarget.setAttribute('aria-expanded', String(open));
@@ -622,7 +679,8 @@
         user = data.user;
         $('#auth-form').reset();
         await Promise.all([loadAccount(), refreshCart()]);
-        if (signedIn) toast(mode === 'login' ? 'Вход выполнен.' : 'Аккаунт создан.', 'success');
+        if (pendingAction) await resumeSelection();
+        else if (signedIn) toast(mode === 'login' ? 'Вход выполнен.' : 'Аккаунт создан.', 'success');
       } catch (error) { $('#auth-message').textContent = error.message; }
       finally { button.disabled = false; }
     });
@@ -710,7 +768,7 @@
     }
     const button = event.target.closest('[data-fav]');
     if (!button) return;
-    if (!signedIn) { navigate('account'); return; }
+    if (!signedIn) { requestSignIn('favorite', button.dataset.fav, button); return; }
     if (savedUnavailable) { toast('Обнови избранное в профиле.'); return; }
     const version = sessionVersion;
     const id = button.dataset.fav;
@@ -747,7 +805,6 @@
     if (!data.user || initialSession !== sessionVersion) return;
     signedIn = true;
     user = data.user;
-    loadAccount(data);
-    refreshCart();
+    return Promise.all([loadAccount(data), refreshCart()]).then(resumeSelection);
   }).catch(error => toast(error.message, 'error'));
 })();

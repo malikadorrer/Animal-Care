@@ -132,3 +132,14 @@
   .quantity-control button{min-width:32px;min-height:32px}
 }
 @media(max-width:350px){.product-grid{grid-template-columns:1fr}}
+
+.cart-layout.cart-empty{grid-template-columns:minmax(0,1fr)}
+.cart-empty .cart-panel{padding:0;border:0}
+.empty-state .button,.error-state .button{margin-top:18px}
+#checkout-message.success{font-size:15px;margin:0 0 16px}
+#pending-action{margin-bottom:18px;padding:14px 16px;background:var(--cream);border-radius:14px;overflow-wrap:anywhere}
+#pending-action p{margin:0 0 6px;font-size:14px}
+#pending-action button{font-size:13px}
+.auth-art{align-items:center}
+.hero-copy h1 em{display:inline-block}
+@media(max-width:360px){.hero-copy h1{font-size:31px}}
